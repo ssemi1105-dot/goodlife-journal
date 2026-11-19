@@ -3,6 +3,7 @@ import { CATEGORIES, CATEGORY_ICONS, FINANCE_MODES, getCategoryThemeStyle } from
 import { useSharing } from '../hooks/useSharing';
 import AdminUserList from './AdminUserList';
 import DataExportPanel from './DataExportPanel';
+import AuthDiagnosticsActions from './AuthDiagnosticsActions';
 import ShareSettingsPanel from './ShareSettingsPanel';
 import CompactToggle from './ui/CompactToggle';
 import { Bell, ChevronDown, ChevronRight, Database, LayoutGrid, ShieldCheck, UserRound, Users } from 'lucide-react';
@@ -306,6 +307,7 @@ export default function SettingsScreen({
         className="data-settings-panel"
       >
         <DataExportPanel records={records} profile={profile} settings={settings} onExportRecords={onExportRecords} />
+        <AuthDiagnosticsActions />
       </SettingsSection>
 
       <SettingsSection

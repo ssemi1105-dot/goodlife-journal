@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'react';
-import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { useEffect, useRef, useState } from 'react';
+import { isSupabaseConfigured, supabase, SUPABASE_AUTH_STORAGE_KEY } from '../lib/supabaseClient';
+import { observeAuthSession } from '../services/authSession.mjs';
+import { authDiagnostics, authErrorDetails, recordAuthLocks, watchAuthEnvironment } from '../services/authDiagnostics.mjs';
 
 export function useAuth() {
   const [session, setSession] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [profileState, setProfileState] = useState(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [recoveryError, setRecoveryError] = useState('');
+  const userId = session?.user?.id || null;
+  const profile = profileState?.id === userId ? profileState : null;
+  const activeUser = useRef(userId), profileRequest = useRef(0);
+  activeUser.current = userId;
 
   async function loadProfile(userId) {
     if (!supabase) return null;
+    const request = ++profileRequest.current;
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -16,11 +24,12 @@ export function useAuth() {
         .maybeSingle();
 
       if (error) throw error;
-      setProfile(data);
+      if (request === profileRequest.current && activeUser.current === userId) setProfileState(data);
       return data;
     } catch (error) {
-      console.error('[auth] profile load failed:', error);
-      setProfile(null);
+      console.warn('[auth] profile load failed');
+      authDiagnostics.record('profile_failed', authErrorDetails(error));
+      if (request === profileRequest.current && activeUser.current === userId) setProfileState(null);
       return null;
     }
   }
@@ -28,43 +37,30 @@ export function useAuth() {
   useEffect(() => {
     if (!supabase) return undefined;
 
-    let mounted = true;
-
-    supabase.auth.getSession()
-      .then(async ({ data }) => {
-        if (!mounted) return;
-        setSession(data.session);
-        setLoading(false);
-        if (data.session) loadProfile(data.session.user.id);
-      })
-      .catch((error) => {
-        console.error('[auth] session check failed:', error);
-        if (mounted) {
-          setProfile(null);
-        }
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
-      try {
+    const stopEnvironment = watchAuthEnvironment();
+    const stopSession = observeAuthSession(supabase.auth, {
+      diagnose(step, { error, ...details }) {
+        authDiagnostics.record(step, { ...details, ...(error ? authErrorDetails(error) : {}) });
+        if (step === 'restore_timeout') recordAuthLocks(SUPABASE_AUTH_STORAGE_KEY);
+      },
+      onSession(nextSession) {
         setSession(nextSession);
+        setRecoveryError('');
         setLoading(false);
-        if (nextSession) loadProfile(nextSession.user.id);
-        else setProfile(null);
-      } finally {
+      },
+      onError(code) {
+        setRecoveryError(code);
         setLoading(false);
-      }
+      },
     });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
+    return () => { stopSession(); stopEnvironment(); };
   }, []);
+
+  useEffect(() => {
+    if (userId) loadProfile(userId);
+    else setProfileState(null);
+    return () => { profileRequest.current++; };
+  }, [userId]);
 
   async function signIn(email, password) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -98,14 +94,15 @@ export function useAuth() {
       .select()
       .single();
     if (error) throw error;
-    setProfile(data);
+    if (activeUser.current === data.id) setProfileState(data);
   }
 
   return {
     configured: isSupabaseConfigured,
     loading,
+    recoveryError,
     session,
-    userId: session?.user?.id || null,
+    userId,
     profile,
     isOwner: ['owner', 'admin'].includes(profile?.role),
     signIn,

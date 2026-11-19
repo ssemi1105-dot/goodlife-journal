@@ -104,6 +104,14 @@ try {
   assert.equal(backup.schemaVersion, 2);
   assert.equal(backup.settings.finance_modes.workMeal, 'excluded');
   assert.equal(backup.photosIncluded, false);
+  await page.getByRole('heading', { name: '로그인 진단 기록', exact: true }).waitFor();
+  const diagnosticDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: '파일 받기', exact: true }).click();
+  const diagnosticDownload = await diagnosticDownloadPromise;
+  const diagnostics = JSON.parse(await readFile(await diagnosticDownload.path(), 'utf8'));
+  assert.equal(diagnostics.appVersion, APP_VERSION);
+  assert.ok(Array.isArray(diagnostics.events));
+  assert.equal('records' in diagnostics, false);
   await page.getByRole('button', { name: /카테고리 설정/ }).first().click();
   await page.screenshot({ path: 'test-results/settings-mobile.png' });
   const settingsScroll = await page.locator('main').evaluate((element) => {

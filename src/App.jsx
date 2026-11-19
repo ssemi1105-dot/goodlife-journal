@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import AuthScreen from './components/AuthScreen';
+import AuthRecovery from './components/AuthRecovery';
 import CategoryView from './components/CategoryView';
 import Dashboard from './components/Dashboard';
 import CategoryBrowser from './components/CategoryBrowser';
@@ -398,8 +399,10 @@ export default function App() {
   }
 
   if (auth.loading) {
-    return <div className="loading-screen">불러오는 중</div>;
+    return <div className="loading-screen" role="status">불러오는 중</div>;
   }
+
+  if (auth.recoveryError && !auth.session) return <AuthRecovery error={auth.recoveryError} />;
 
   if (!auth.session) {
     return <AuthScreen configured={auth.configured} onSignIn={auth.signIn} onSignUp={auth.signUp} />;

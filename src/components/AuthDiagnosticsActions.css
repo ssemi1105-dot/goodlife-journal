@@ -1,0 +1,6 @@
+.auth-diagnostics-actions { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border, #e5e7eb); min-width: 0; }
+.auth-diagnostics-actions h3 { margin: 0 0 8px; font-size: 15px; line-height: 1.4; }
+.auth-diagnostics-actions p { margin: 6px 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary, #6b7280); overflow-wrap: anywhere; }
+.auth-diagnostics-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.auth-diagnostics-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+.auth-diagnostics-buttons svg { flex-shrink: 0; }

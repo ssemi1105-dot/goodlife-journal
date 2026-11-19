@@ -1,0 +1,8 @@
+.auth-recovery-page { display: flex; flex-direction: column; align-items: center; height: 100dvh; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: max(22px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom)); }
+.auth-recovery { flex-shrink: 0; margin-block: auto; }
+.auth-recovery h1 { font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
+.auth-recovery p { font-size: 14px; line-height: 1.6; }
+.auth-recovery-actions { display: grid; gap: 12px; margin: 20px 0 12px; }
+.auth-recovery-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+.auth-recovery-actions svg { flex-shrink: 0; }
+.auth-recovery .auth-recovery-note { font-size: 12px; margin-bottom: 0; }
