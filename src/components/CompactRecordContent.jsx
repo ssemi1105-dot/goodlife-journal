@@ -1,4 +1,4 @@
-import { formatMoney, getMenuPreview, getRecordTitle } from '../utils/recordUtils';
+import { formatMoney, getMenuPreview, getRecordTitle, isMovieRecord, recordAmount } from '../utils/recordUtils';
 import RecordImagePreview, { getRecordImageUrl } from './ui/RecordImagePreview';
 import RatingPreview from './ui/RatingPreview';
 import RecordCardHeader from './RecordCardHeader';
@@ -16,7 +16,7 @@ export default function CompactRecordContent({ record, actions, showCategory = t
   const hasAmount = record.amount !== null && record.amount !== undefined && record.amount !== '';
   const genres = Array.isArray(data.detailGenres) ? data.detailGenres : Array.isArray(data.title?.genres) ? data.title.genres : [];
   const note = (isVideo ? [data.memo || data.review, ...genres] : [data.memo]).filter((value) => typeof value === 'string' && value.trim()).join(' · ');
-  const status = [data.watchStatus, data.episodeStart && data.episodeEnd ? `${data.episodeStart}~${data.episodeEnd}화` : ''].filter(Boolean).join(' · ');
+  const status = [data.watchStatus, !isMovieRecord(data) && data.episodeStart && data.episodeEnd ? `${data.episodeStart}~${data.episodeEnd}화` : ''].filter(Boolean).join(' · ');
   const mealInfo = !isVideo && record.category_id !== 'workMeal' ? presentRecord(record).details.join(' · ') : '';
 
   return (
@@ -31,7 +31,7 @@ export default function CompactRecordContent({ record, actions, showCategory = t
           ) : (
             <>
               {menu.label && <span className="compact-record-menu-name" title={menu.fullText} aria-label={`메뉴: ${menu.fullText}`}>{menu.label}</span>}
-              {hasAmount && <strong className="compact-record-amount">{formatMoney(record.amount)}</strong>}
+              {hasAmount && <strong className="compact-record-amount">{formatMoney(recordAmount(record))}</strong>}
             </>
           )}
         </div>

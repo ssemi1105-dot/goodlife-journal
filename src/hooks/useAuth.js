@@ -77,11 +77,13 @@ export function useAuth() {
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   }
 
   async function updateProfile(updates) {
-    if (!session?.user?.id) throw new Error('로그인이 필요합니다.');
+    if (!userId || activeUser.current !== userId) throw new Error('로그인이 필요합니다.');
+    const request = ++profileRequest.current;
     // The database enforces this allowlist too; never send a profile's role or id.
     const editable = {};
     for (const key of ['display_name', 'avatar_color']) {
@@ -94,7 +96,7 @@ export function useAuth() {
       .select()
       .single();
     if (error) throw error;
-    if (activeUser.current === data.id) setProfileState(data);
+    if (request === profileRequest.current && activeUser.current === data.id) setProfileState(data);
   }
 
   return {

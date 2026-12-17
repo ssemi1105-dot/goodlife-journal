@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AuthScreen from './components/AuthScreen';
 import AuthRecovery from './components/AuthRecovery';
 import CategoryView from './components/CategoryView';
@@ -115,8 +115,20 @@ function CategoryPicker({ settings, onSelect, onClose }) {
 
 export default function App() {
   const auth = useAuth();
-  const { settings, saveSettings, error: settingsError, reloadSettings } = useAppSettings(auth.userId);
-  const { records, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
+  if (auth.loading) return <div className="loading-screen" role="status">불러오는 중</div>;
+  if (auth.recoveryError && !auth.session) return <AuthRecovery error={auth.recoveryError} />;
+  if (!auth.session) {
+    return <AuthScreen configured={auth.configured} onSignIn={auth.signIn} onSignUp={auth.signUp} />;
+  }
+  return <Journal key={auth.userId} auth={auth} />;
+}
+
+function Journal({ auth }) {
+  const { settings, saveSettings, loading: settingsLoading, error: settingsError, saving, saveError, reloadSettings } = useAppSettings(auth.userId);
+  const [navigationId] = useState(() => crypto.randomUUID());
+  const active = useRef(false);
+  const formSeeds = useRef(new Map());
+  const { records, recovery, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
   const [view, setView] = useState('home');
   const [activeCategory, setActiveCategory] = useState(null);
   const [modalCategory, setModalCategory] = useState(null);
@@ -154,18 +166,22 @@ export default function App() {
     setViewingWorkoutMonth(nextLayer === 'workout-month' ? navigationState?.workoutMonth || null : null);
     setModalCategory(nextLayer === 'form' ? navigationState?.modalCategory || null : null);
     setEditingRecord(nextLayer === 'form' ? targetRecord : null);
-    setModalInitialData(nextLayer === 'form' ? navigationState?.initialData || null : null);
+    setModalInitialData(nextLayer === 'form' ? formSeeds.current.get(navigationState.seedId) || null : null);
   }
 
   function setNavigationState(navigationState, { replace = false } = {}) {
+    if (!active.current) return;
+    // Keep prefilled fields (including holdings and purchase prices) out of browser history.
+    const seedId = navigationState.initialData ? crypto.randomUUID() : null;
+    if (seedId) formSeeds.current.set(seedId, navigationState.initialData);
     const nextState = {
-      [APP_HISTORY_KEY]: true,
+      [APP_HISTORY_KEY]: navigationId,
       view: navigationState.view || 'home',
       activeCategory: navigationState.activeCategory || null,
       layer: navigationState.layer || '',
       modalCategory: navigationState.modalCategory || null,
       recordId: navigationState.recordId || null,
-      initialData: navigationState.initialData || null,
+      seedId,
       kpassMonth: navigationState.kpassMonth || null,
       workoutMonth: navigationState.workoutMonth || null,
       categoryMode: navigationState.categoryMode || null,
@@ -183,8 +199,9 @@ export default function App() {
   }
 
   function navigateBack(fallback = { view: 'home' }) {
+    if (!active.current) return;
     const currentState = window.history.state;
-    if (currentState?.[APP_HISTORY_KEY] && (currentState.layer || currentState.view !== 'home')) {
+    if (currentState?.[APP_HISTORY_KEY] === navigationId && (currentState.layer || currentState.view !== 'home')) {
       window.history.back();
       return;
     }
@@ -209,30 +226,30 @@ export default function App() {
     navigateToView('settings');
   }
 
-  useEffect(() => {
-    if (!auth.userId) return undefined;
-
+  useLayoutEffect(() => {
+    active.current = true;
     const homeState = {
-      [APP_HISTORY_KEY]: true,
+      [APP_HISTORY_KEY]: navigationId,
       view: 'home',
-      activeCategory: null,
-      layer: '',
-      modalCategory: null,
-      recordId: null,
-      initialData: null,
     };
     window.history.replaceState(homeState, '', window.location.href);
-    applyNavigationState(homeState);
 
     function handlePopState(event) {
-      if (event.state?.[APP_HISTORY_KEY]) {
-        applyNavigationState(event.state);
+      if (event.state?.[APP_HISTORY_KEY] !== navigationId) {
+        window.history.replaceState(homeState, '', window.location.href);
+        applyNavigationState(homeState);
+        return;
       }
+      applyNavigationState(event.state);
     }
 
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [auth.userId]);
+    return () => {
+      active.current = false;
+      formSeeds.current.clear();
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [navigationId]);
 
   const normalizedSettings = useMemo(() => {
     const allIds = CATEGORIES.map((category) => category.id);
@@ -322,22 +339,22 @@ export default function App() {
   }
 
   async function dismissReminder(reminder) {
-    const current = normalizedSettings.reminder_settings || {};
-    await saveSettings({
-      ...normalizedSettings,
-      reminder_settings: {
+    try {
+      await saveSettings(current => ({
         ...current,
-        dismissed: {
-          ...(current.dismissed || {}),
-          [reminderDismissKey(reminder.id, today)]: true,
+        reminder_settings: {
+          ...current.reminder_settings,
+          dismissed: { ...current.reminder_settings?.dismissed, [reminderDismissKey(reminder.id, today)]: true },
         },
-      },
-    });
+      }));
+      return active.current;
+    } catch {
+      return false;
+    }
   }
 
   async function registerFromReminder(reminder) {
-    await dismissReminder(reminder);
-    openAdd(reminder.categoryId, reminder.makeInitialData(today, todayDay));
+    if (await dismissReminder(reminder)) openAdd(reminder.categoryId, reminder.makeInitialData(today, todayDay));
   }
 
   async function updateRecordData(id, data) {
@@ -385,27 +402,23 @@ export default function App() {
   }, [view, activeCategory]);
 
   async function confirmDelete(record) {
-    if (!window.confirm('이 기록을 삭제할까요?')) return;
+    if (!window.confirm('이 기록을 휴지통으로 옮길까요? 설정의 내 데이터에서 복구할 수 있어요.')) return;
     try {
       if (record.category_id === 'investment') {
         const current = await exportRecords();
         validateInvestmentLedger(current.filter((item) => item.id !== record.id), new Set([getInvestmentAssetKey(record.data)]));
       }
       await deleteRecord(record);
-      if (viewingRecord?.id === record.id) navigateBack(currentBaseNavigation());
     } catch (err) {
+      if (!active.current) return;
       window.alert(err.message || '삭제하지 못했습니다. 다시 시도해주세요.');
+      if (err.code !== 'RECORD_CONFLICT') return;
     }
-  }
-
-  if (auth.loading) {
-    return <div className="loading-screen" role="status">불러오는 중</div>;
-  }
-
-  if (auth.recoveryError && !auth.session) return <AuthRecovery error={auth.recoveryError} />;
-
-  if (!auth.session) {
-    return <AuthScreen configured={auth.configured} onSignIn={auth.signIn} onSignUp={auth.signUp} />;
+    // Close this detail on success or conflict only if the user is still viewing it.
+    const current = window.history.state;
+    if (current?.layer === 'record' && current.recordId === record.id) {
+      navigateBack(currentBaseNavigation());
+    }
   }
 
   return (
@@ -429,7 +442,7 @@ export default function App() {
         />
       )}
 
-      {view === 'home' && dueReminder && (
+      {view === 'home' && !settingsLoading && !settingsError && dueReminder && (
         <ReminderPrompt
           reminder={dueReminder}
           onRegister={() => registerFromReminder(dueReminder)}
@@ -462,12 +475,17 @@ export default function App() {
           settings={normalizedSettings}
           records={records}
           isOwner={auth.isOwner}
+          settingsLoading={settingsLoading}
+          settingsError={settingsError}
+          saving={saving}
+          saveError={saveError}
           onSaveSettings={saveSettings}
           onUpdateProfile={auth.updateProfile}
           onSignOut={auth.signOut}
           onBack={() => navigateBack({ view: 'home' })}
           onBackfillWeather={backfillMissingWeather}
           onExportRecords={exportRecords}
+          recovery={recovery}
         />
       )}
 
@@ -485,6 +503,7 @@ export default function App() {
       {recordsLoading && <div className="sync-indicator">동기화 중</div>}
       {recordsError && <div className="sync-error" role="alert">{recordsError}<button type="button" onClick={reloadRecords}>다시 불러오기</button></div>}
       {!recordsError && settingsError && <div className="sync-error" role="alert">{settingsError}<button type="button" onClick={reloadSettings}>다시 불러오기</button></div>}
+      {view !== 'settings' && !recordsError && !settingsError && saveError && <div className="sync-error" role="alert">{saveError}<button type="button" onClick={reloadSettings}>다시 확인</button></div>}
 
       {!['tutor', 'japanese-tutor'].includes(view) && <nav className="bottom-nav" aria-label="하단 내비게이션">
         <button type="button" className={view === 'home' ? 'is-active' : ''} onClick={() => navigateToView('home')}>
@@ -539,10 +558,13 @@ export default function App() {
 
       {modalCategory && (
         <RecordModal
+          key={`${auth.userId}:${modalCategory}:${editingRecord?.id || 'new'}`}
+          userId={auth.userId}
           onImportWorkout={importWorkout}
           categoryId={modalCategory}
           record={editingRecord}
           initialData={modalInitialData}
+          investmentRecords={modalCategory === 'investment' ? records : undefined}
           fieldSuggestions={modalCategory === 'workMeal' ? { restaurant: workMealRestaurantSuggestions } : {}}
           onClose={() => navigateBack(currentBaseNavigation())}
           onSave={saveRecordWithRules}

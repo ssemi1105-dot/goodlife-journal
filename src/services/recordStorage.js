@@ -1,8 +1,11 @@
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { cleanWorkoutData } from '../utils/workoutSummary';
-import { calcLineItemAmount, deriveRecordColumns, getSalaryNet, normalizeLineItem, toNumber } from '../utils/recordUtils';
+import { calcLineItemAmount, deliveryPayment, deriveRecordColumns, diningPayment, getInvestmentAssetKey, getSalaryNet, isMovieRecord, newestRecordsFirst, normalizeLineItem, todayIso, toNumber, validateInvestmentLedger } from '../utils/recordUtils';
+import { travelPayment } from '../utils/travelCosts';
 
 const uploadIds = new WeakMap();
+export const TRASH_CATEGORY = '__trash';
+export const isTrashed = row => row.category_id === TRASH_CATEGORY;
 const isFile = (value) => typeof File !== 'undefined' && value instanceof File;
 
 export function cleanRecordData(categoryId, formData) {
@@ -28,11 +31,22 @@ export function cleanRecordData(categoryId, formData) {
     }).filter((item) => {
       if (!item || typeof item !== 'object') return Boolean(item);
       if (key === 'photos') return Boolean(item.path);
-      return field?.type !== 'lineItems' || Boolean(item.name || item.amount);
+      return field?.type !== 'lineItems' || Boolean(item.name || item.amount || (field.quantityMode && item.unitPrice));
     });
   }
   if (categoryId === 'salary') data.netAmount = getSalaryNet(data);
-  if (categoryId === 'delivery' && Array.isArray(data.menuItems)) data.totalAmount = toNumber(data.menuItems) + toNumber(data.deliveryFee);
+  if (categoryId === 'shopping' && data.discountAmount != null && Array.isArray(data.productItems)) {
+    // A user may correct a discount or remove a product after recognition.
+    data.discountAmount = data.productItems.reduce((sum, item) => sum + toNumber(item?.discountAmount), 0);
+  }
+  if (categoryId === 'overseasTravel') Object.assign(data, travelPayment(data));
+  if (categoryId === 'dining') {
+    data.diningTotal = diningPayment(formData).diningTotal;
+    if (data.payRelation !== '더치페이') delete data.peopleCount;
+    if (data.payRelation !== '더치페이' || data.diningShare == null || data.diningShare === '') delete data.diningShare;
+    else data.diningShare = toNumber(data.diningShare);
+  }
+  if (categoryId === 'delivery') Object.assign(data, deliveryPayment(data));
   if (categoryId === 'hospital') data.netMedicalCost = Math.max(0, toNumber(data.medicalCost ?? data.amount) - toNumber(data.insuranceRefund));
   const tmdb = data.title && typeof data.title === 'object' ? data.title : null;
   if (tmdb) Object.assign(data, {
@@ -42,11 +56,20 @@ export function cleanRecordData(categoryId, formData) {
     tmdbPosterPath: tmdb.posterPath || tmdb.tmdbPosterPath || '',
     tmdbPosterUrl: tmdb.posterUrl || tmdb.poster || tmdb.tmdbPosterUrl || '',
   });
+  if (categoryId === 'video' && isMovieRecord(data)) {
+    const day = data.date || data.startDate || data.endDate || todayIso();
+    Object.assign(data, { date: day, startDate: day, endDate: day, mediaType: '영화', watchStatus: data.watchStatus || '시청완료' });
+    delete data.watchPeriod;
+    delete data.episodeStart;
+    delete data.episodeEnd;
+  }
   return data;
 }
 
 export function photoPaths(record) {
-  return [...new Set([record?.data?.photoPath, ...(record?.data?.photos || []).map((photo) => photo.path)].filter(Boolean))];
+  const { photoPath, photos } = record?.data || {};
+  const paths = [photoPath, ...(Array.isArray(photos) ? photos.map(photo => photo?.path) : [])];
+  return [...new Set(paths.filter(path => typeof path === 'string' && path))];
 }
 
 export async function fetchAllRecords(client, userId) {
@@ -71,33 +94,54 @@ export async function fetchAllRecords(client, userId) {
     }
   }
   if (records.length !== total) throw new Error('전체 기록 건수가 일치하지 않습니다.');
-  return records.sort((a, b) => `${b.occurred_on}${b.created_at}${b.id}`.localeCompare(`${a.occurred_on}${a.created_at}${a.id}`));
+  return records.sort(newestRecordsFirst);
 }
 
-async function cleanupPhotos(client, paths) {
-  if (!paths.length) return;
+function recordConflict(message) {
+  return Object.assign(new Error(message), { code: 'RECORD_CONFLICT' });
+}
+
+function requireRevision(record) {
+  if (!record.id || !record.updated_at) throw recordConflict('기록의 변경 시각을 확인할 수 없습니다. 목록을 다시 불러온 뒤 시도해주세요.');
+}
+
+async function cleanupPhotos(client, userId, recordId, paths) {
+  const owned = paths.filter(path => path.startsWith(`${userId}/${recordId}/`));
+  if (!owned.length) return;
   try {
-    const { error } = await client.storage.from('record-photos').remove(paths);
+    const { error } = await client.storage.from('record-photos').remove(owned);
     if (error) console.warn('[photos] cleanup pending:', error.message);
   } catch (error) {
     console.warn('[photos] cleanup pending:', error.message);
   }
 }
 
+// JSONB may reorder object keys. Array order, amounts and photo paths are significant.
+function comparableData(data) {
+  return JSON.stringify(data, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+}
+
 export async function persistRecord(client, { userId, recordId, categoryId, formData, existingRecord, weatherColumns }) {
   if (!userId || !recordId) throw new Error('로그인 정보 또는 기록 ID가 없습니다.');
-  if (!existingRecord) {
+  if (categoryId === TRASH_CATEGORY) throw new Error('휴지통에 직접 저장할 수 없습니다.');
+  const creating = !existingRecord;
+  if (creating) {
     const previous = await client.from('records').select('*').eq('id', recordId).eq('user_id', userId).maybeSingle();
     if (previous.error) throw previous.error;
     existingRecord = previous.data;
   }
   if (existingRecord && existingRecord.user_id !== userId) throw new Error('다른 사용자의 기록은 수정할 수 없습니다.');
+  if (existingRecord && isTrashed(existingRecord)) throw recordConflict('휴지통에 있는 기록입니다. 설정의 내 데이터에서 먼저 복구해주세요.');
+  if (existingRecord) requireRevision(existingRecord);
+  const replay = creating && existingRecord;
   const uploadedPaths = [];
   const oldPaths = photoPaths(existingRecord);
   const data = cleanRecordData(categoryId, formData);
   async function upload(file) {
     if (!uploadIds.has(file)) uploadIds.set(file, crypto.randomUUID());
     const path = `${userId}/${recordId}/${uploadIds.get(file)}-${file.name.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
+    if (replay) return path;
     const { error } = await client.storage.from('record-photos').upload(path, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
     if (error) throw error;
     uploadedPaths.push(path);
@@ -119,32 +163,99 @@ export async function persistRecord(client, { userId, recordId, categoryId, form
       }
     }
   } catch (error) {
-    await cleanupPhotos(client, uploadedPaths.filter((path) => !oldPaths.includes(path)));
+    await cleanupPhotos(client, userId, recordId, uploadedPaths.filter((path) => !oldPaths.includes(path)));
     throw error;
+  }
+  // Another tab may have saved this new draft, then edited its record. A retry
+  // may acknowledge an identical insert but cannot silently become an edit.
+  if (replay) {
+    if (existingRecord.category_id === categoryId && comparableData(existingRecord.data) === comparableData(data)) return existingRecord;
+    throw recordConflict('같은 임시저장본으로 이미 작성한 기록이 있습니다. 입력 내용은 남아 있습니다. 목록에서 저장된 기록을 확인해주세요.');
   }
   const payload = { category_id: categoryId, ...deriveRecordColumns(categoryId, data), ...weatherColumns, data, updated_at: new Date().toISOString() };
   let query;
   if (existingRecord) {
-    query = client.from('records').update(payload).eq('id', recordId).eq('user_id', userId);
-    if (existingRecord.updated_at) query = query.eq('updated_at', existingRecord.updated_at);
+    query = client.from('records').update(payload).eq('id', recordId).eq('user_id', userId)
+      .eq('updated_at', existingRecord.updated_at);
   } else {
-    query = client.from('records').upsert({ ...payload, id: recordId, user_id: userId }, { onConflict: 'id' });
+    // A concurrent insert, including a restoration, must never be overwritten.
+    query = client.from('records').insert({ ...payload, id: recordId, user_id: userId });
   }
   const result = await query.select().single();
   // Do not remove uploads after an ambiguous network failure: the DB write may have succeeded.
   if (result.error) {
-    if (result.error.code === 'PGRST116') throw new Error('기록이 다른 화면에서 변경되었습니다. 입력 내용을 확인한 뒤 다시 열어주세요.');
+    if (['PGRST116', '23505'].includes(result.error.code)) throw recordConflict('다른 화면에서 변경되거나 삭제된 기록입니다. 입력 내용은 이 화면에 남아 있습니다. 필요한 내용을 복사한 뒤 목록에서 최신 기록을 확인해주세요.');
     throw result.error;
   }
   const nextPaths = photoPaths(result.data);
-  await cleanupPhotos(client, oldPaths.filter((path) => !nextPaths.includes(path)));
+  await cleanupPhotos(client, userId, recordId, oldPaths.filter((path) => !nextPaths.includes(path)));
   return result.data;
 }
 
+function checkOwner(userId, record) {
+  if (!userId || record?.user_id !== userId) throw new Error('기록 소유자를 확인하지 못했습니다.');
+  requireRevision(record);
+}
+
+// One conditional update keeps the original ID and all private storage objects.
+// Fields used for stats and video comparison are masked while a row is in trash.
+async function changeCategory(client, record, patch) {
+  const updated_at = new Date(Math.max(Date.now(), (Date.parse(record.updated_at) || 0) + 1)).toISOString();
+  const { data, error } = await client.from('records').update({ ...patch, updated_at })
+    .eq('id', record.id).eq('user_id', record.user_id).eq('updated_at', record.updated_at)
+    .eq('category_id', record.category_id).select().single();
+  if (error && error.code !== 'PGRST116') throw error;
+  if (!data || data.id !== record.id || data.user_id !== record.user_id || data.category_id !== patch.category_id) {
+    throw recordConflict('다른 화면에서 변경된 기록입니다. 목록을 다시 불러옵니다.');
+  }
+  return data;
+}
+
+export async function moveToTrash(client, userId, record) {
+  checkOwner(userId, record);
+  if (isTrashed(record)) throw recordConflict('이미 휴지통에 있는 기록입니다.');
+  const { id, category_id, title, amount, income_amount, rating, occurred_on, created_at } = record;
+  const data = { ...record.data };
+  // The in-memory record has temporary preview URLs that must never be persisted.
+  if (Array.isArray(data.photos)) {
+    data.photos = data.photos.filter(photo => photo?.path).map(({ signedUrl, previewUrl, url, file, ...stored }) => stored);
+  }
+  return changeCategory(client, record, {
+    category_id: TRASH_CATEGORY, visibility: 'private', title: '', amount: 0, income_amount: 0, rating: null,
+    data: { record: { id, category_id, title, amount, income_amount, rating, occurred_on, created_at, data } },
+  });
+}
+
+export async function restoreFromTrash(client, userId, record, activeRows) {
+  checkOwner(userId, record);
+  const original = record.data?.record;
+  if (!isTrashed(record) || original?.id !== record.id || !Object.hasOwn(CATEGORY_MAP, original.category_id)
+    || !original.data || photoPaths(original).some(path => !path.startsWith(userId + '/'))) {
+    throw new Error('휴지통 기록의 원본을 확인하지 못했습니다.');
+  }
+  const { category_id, title, amount, income_amount, rating, data } = original;
+  if (category_id === 'annual_leave' && data.recordType === 'grant' && activeRows.some(row =>
+    row.category_id === category_id && row.data?.recordType === 'grant' && String(row.data.year) === String(data.year))) {
+    throw new Error('해당 연도에 이미 연차 지급 기록이 있습니다. 기존 기록을 먼저 확인해주세요.');
+  }
+  if (category_id === 'workout' && data.importKey && activeRows.some(row => row.category_id === 'workout' && row.data?.importKey === data.importKey)) {
+    throw new Error('이미 가져온 운동 기록입니다.');
+  }
+  if (category_id === 'investment') {
+    validateInvestmentLedger([...activeRows, original], new Set([getInvestmentAssetKey(data)]));
+  }
+  return changeCategory(client, record, { category_id, title, amount, income_amount, rating, data });
+}
+
 export async function removeRecord(client, userId, record) {
-  if (!userId || record.user_id !== userId) throw new Error('기록 소유자를 확인하지 못했습니다.');
-  const { data, error } = await client.from('records').delete().eq('id', record.id).eq('user_id', userId).select('id');
+  checkOwner(userId, record);
+  if (!isTrashed(record)) throw new Error('휴지통에 있는 기록만 영구 삭제할 수 있습니다.');
+  const { data, error } = await client.from('records').delete()
+    .eq('id', record.id).eq('user_id', userId).eq('updated_at', record.updated_at)
+    .eq('category_id', TRASH_CATEGORY)
+    .select('id, data');
   if (error) throw error;
-  if (!data?.length) throw new Error('삭제할 기록을 찾을 수 없습니다. 다시 불러와 주세요.');
-  await cleanupPhotos(client, photoPaths(record));
+  if (data?.[0]?.id !== record.id) throw recordConflict('다른 화면에서 변경되거나 이미 삭제되어 삭제를 중단했습니다. 최신 목록을 다시 불러옵니다.');
+  // Only delete files from the row actually removed by the conditional delete.
+  await cleanupPhotos(client, userId, record.id, photoPaths(data[0].data?.record));
 }

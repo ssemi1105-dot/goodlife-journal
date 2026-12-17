@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/appVersion';
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
-import { getRecordFinanceValue, getRecordTitle, toNumber } from '../utils/recordUtils';
+import { getRecordFinanceValue, getRecordTitle, recordDate, toNumber } from '../utils/recordUtils';
 import { photoPaths } from '../services/recordStorage';
 import { supabase } from '../lib/supabaseClient';
 import CompactToggle from './ui/CompactToggle';
@@ -86,7 +86,12 @@ export function exportFinance(record, settings = {}) {
   return getRecordFinanceValue(record, settings.finance_modes || {});
 }
 
-export default function DataExportPanel({ records = [], profile, settings = {}, onExportRecords }) {
+export default function DataExportPanel({ userId, records = [], profile, settings = {}, onExportRecords }) {
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [includePhotos, setIncludePhotos] = useState(false);
@@ -109,6 +114,10 @@ export default function DataExportPanel({ records = [], profile, settings = {}, 
     try {
       if (!onExportRecords) throw new Error('전체 기록 조회가 연결되지 않았습니다.');
       const fresh = await onExportRecords();
+      if (!active.current) {
+        printWindow?.close();
+        return;
+      }
       const exportRecords = fresh.map(toExportRecord);
       if (format === 'JSON') await downloadJson(exportRecords);
       else if (format === 'CSV') downloadCsv(exportRecords);
@@ -128,6 +137,7 @@ export default function DataExportPanel({ records = [], profile, settings = {}, 
       let totalBytes = 0;
       for (const path of paths) {
         const { data: blob, error: photoError } = await supabase.storage.from('record-photos').download(path);
+        if (!active.current) return;
         if (photoError || !blob) throw new Error('사진을 모두 받지 못했습니다. 다시 시도하거나 사진 포함을 꺼주세요.');
         totalBytes += blob.size;
         if (totalBytes > 50 * 1024 * 1024) throw new Error('사진이 50MB를 초과합니다. 모바일 메모리 보호를 위해 사진 포함을 끄고 내보내주세요.');
@@ -137,12 +147,14 @@ export default function DataExportPanel({ records = [], profile, settings = {}, 
           reader.onerror = () => reject(new Error('사진 파일을 읽지 못했습니다.'));
           reader.readAsDataURL(blob);
         });
+        if (!active.current) return;
         photos.push({ path, type: blob.type, size: blob.size, dataUrl });
       }
     }
     const payload = {
       exportType: 'goodlife-journal',
       schemaVersion: 2,
+      ownerId: userId,
       appVersion: APP_VERSION,
       exportedAt: new Date().toISOString(),
       profile: { displayName: profile?.display_name || '사용자' },
@@ -162,7 +174,7 @@ export default function DataExportPanel({ records = [], profile, settings = {}, 
   function downloadCsv(exportRecords) {
     const headers = ['날짜', '카테고리', '제목', '집계지출', '집계수입', '평점', '메모', '날씨', '최저기온', '최고기온', '상세데이터', '원본금액', '원본수입'];
     const rows = exportRecords.map((record) => [
-      record.occurred_on,
+      recordDate(record),
       CATEGORY_MAP[record.category_id]?.label || record.category_id,
       record.title,
       exportFinance(record, settings).expense,
@@ -189,7 +201,7 @@ export default function DataExportPanel({ records = [], profile, settings = {}, 
     const incomeTotal = exportRecords.reduce((sum, record) => sum + exportFinance(record, settings).income, 0);
     const tableRows = exportRecords.map((record) => `
       <tr>
-        <td>${escapeHtml(record.occurred_on)}</td>
+        <td>${escapeHtml(recordDate(record))}</td>
         <td>${escapeHtml(CATEGORY_MAP[record.category_id]?.label || record.category_id)}</td>
         <td>${escapeHtml(record.title)}</td>
         <td class="number">${escapeHtml(displayMoney(exportFinance(record, settings).expense))}</td>
@@ -273,7 +285,7 @@ export default function DataExportPanel({ records = [], profile, settings = {}, 
       </div>
 
       <p className="data-export-note">
-        파일은 이 기기에서 생성됩니다. JSON에는 기록과 개인 설정이 포함됩니다. 사진 포함을 끄면 사진 경로만 남습니다. CSV·인쇄의 금액은 현재 집계 설정을 따릅니다.
+        JSON에는 기록과 개인 설정이 포함됩니다. 사진 포함을 끄면 사진 경로만 남습니다. 휴지통과 임시저장은 제외됩니다. CSV·인쇄의 금액은 현재 집계 설정을 따릅니다.
       </p>
     </div>
   );

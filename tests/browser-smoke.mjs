@@ -29,6 +29,100 @@ await context.route('**/*', async (route) => {
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
 page.on('pageerror', (error) => errors.push(error.message));
+
+async function checkMealTotals(width) {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto(`${server.resolvedUrls.local[0]}tests/ui.html`);
+  await page.locator('.journal-home').waitFor();
+  const modal = page.locator('.record-modal');
+  const field = (label) => modal.locator('.field').filter({ hasText: new RegExp(`^${label}`) }).locator('input');
+  const total = field('총 결제금액');
+  const price = modal.getByPlaceholder('가격', { exact: true });
+  const auto = modal.getByRole('button', { name: /자동 계산/ });
+
+  async function open(category) {
+    await page.evaluate((id) => window.fixture.openForm(id), category);
+    await modal.waitFor();
+    if (category === 'delivery') await field('식당명').fill('테스트 배달');
+    if (category === 'dining') await field('가게명').fill('테스트 외식');
+  }
+  async function save(expected) {
+    await modal.getByRole('button', { name: '저장', exact: true }).tap();
+    await modal.waitFor({ state: 'detached' });
+    const saved = await page.evaluate(() => window.fixture.saved);
+    assert.equal(saved.amount, expected, `${saved.category_id} saved amount at ${width}px`);
+    return saved.data;
+  }
+
+  await open('delivery');
+  await total.fill('18000');
+  assert.equal(Number((await save(18000)).totalAmount), 18000);
+
+  await open('delivery');
+  await field('배달료').fill('3000');
+  await modal.getByPlaceholder('메뉴명').fill('치킨');
+  await price.fill('20000');
+  assert.equal(await total.inputValue(), '23000');
+  await total.fill('18000');
+  await price.fill('21000');
+  await field('배달료').fill('4000');
+  assert.equal(await total.inputValue(), '18000');
+  await auto.scrollIntoViewIfNeeded();
+  assert.ok(await modal.locator('.record-form-body').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.screenshot({ path: `test-results/delivery-manual-${width}.png` });
+  assert.equal(Number((await save(18000)).totalAmount), 18000);
+
+  // The fixture edits the last saved record. The manual override must survive reopening.
+  await page.evaluate(() => window.fixture.editMeal());
+  assert.equal(await total.inputValue(), '18000');
+  await auto.tap();
+  assert.equal(await total.inputValue(), '25000');
+  await price.fill('20000');
+  assert.equal(await total.inputValue(), '24000');
+  await save(24000);
+
+  await page.evaluate(() => window.fixture.editMeal());
+  await total.fill('0');
+  assert.equal((await save(0)).deliveryTotalMode, 'manual');
+  await page.evaluate(() => window.fixture.editMeal());
+  assert.equal(await total.inputValue(), '0');
+  await total.clear();
+  await modal.getByRole('button', { name: '저장', exact: true }).tap();
+  await modal.getByText(/총 결제금액을 입력하거나/).waitFor();
+  await total.fill('15000');
+  await save(15000);
+
+  for (const [category, key, name] of [['dining', 'menuItems', '메뉴명'], ['shopping', 'productItems', '상품명']]) {
+    await open(category);
+    const itemName = modal.getByPlaceholder(name);
+    await itemName.focus();
+    const original = await itemName.elementHandle();
+    await itemName.dispatchEvent('compositionstart', { data: '' });
+    await page.keyboard.insertText('테스트 항목');
+    await itemName.dispatchEvent('compositionend', { data: '테스트 항목' });
+    assert.ok(await original.evaluate(el => el.isConnected && el === document.activeElement));
+    await modal.getByPlaceholder('단가').fill('9000');
+    const quantity = modal.getByPlaceholder('수량');
+    await quantity.fill('');
+    assert.equal(await modal.locator('.line-item-amount').textContent(), '9,000원');
+    await modal.locator('.line-item-row').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/${category}-quantity-${width}.png` });
+    assert.ok((await itemName.boundingBox()).width >= 90, `${category} name too narrow at ${width}px`);
+    assert.ok(await modal.locator('.record-form-body').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const item = (await save(9000))[key][0];
+    assert.equal(item.name, '테스트 항목');
+    assert.equal(item.quantity, 1);
+    assert.equal(item.amount, 9000);
+    await page.evaluate(() => window.fixture.editMeal());
+    assert.equal(await quantity.inputValue(), '1');
+    await quantity.fill('0');
+    assert.equal(await modal.locator('.line-item-amount').textContent(), '0원');
+    const zero = (await save(0))[key][0];
+    assert.equal(zero.quantity, 0);
+    assert.equal(zero.amount, 0);
+  }
+}
+
 await mkdir('test-results', { recursive: true });
 try {
   await page.goto(`${server.resolvedUrls.local[0]}tests/ui.html`);
@@ -143,8 +237,9 @@ try {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForFunction(() => JSON.parse(document.querySelector('[data-testid="hook-state"]').textContent).records.length === 0);
   assert.deepEqual(JSON.parse(await page.getByTestId('hook-state').textContent()).favorites, []);
+  for (const width of [320, 390]) await checkMealTotals(width);
   assert.deepEqual(errors, []);
-  console.log('Browser smoke passed: periods, income details, Korean focus, line totals, retry ID, salary, nav, 4 viewport sizes. Production network blocked.');
+  console.log('Browser smoke passed: periods, income details, Korean focus, line totals, delivery overrides, blank/zero quantities, retry ID, salary, nav, 4 viewport sizes. Production network blocked.');
 } catch (error) {
   await page.screenshot({ path: 'test-results/failure.png' });
   console.error(await page.locator('body').innerText());

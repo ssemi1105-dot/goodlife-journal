@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-function FriendRow({ friend, onRespond }) {
+function FriendRow({ friend, onRespond, disabled }) {
   const isIncoming = friend.direction === 'incoming' && friend.status === 'pending';
   const label = friend.displayName || friend.email || '사용자';
 
@@ -12,8 +12,8 @@ function FriendRow({ friend, onRespond }) {
       </div>
       {isIncoming ? (
         <div className="friend-actions">
-          <button type="button" className="secondary-button tiny" onClick={() => onRespond(friend.id, 'accepted')}>수락</button>
-          <button type="button" className="ghost-button tiny" onClick={() => onRespond(friend.id, 'rejected')}>거절</button>
+          <button type="button" className="secondary-button tiny" disabled={disabled} onClick={() => onRespond(friend.id, 'accepted')}>수락</button>
+          <button type="button" className="ghost-button tiny" disabled={disabled} onClick={() => onRespond(friend.id, 'rejected')}>거절</button>
         </div>
       ) : (
         <small>{friend.status === 'accepted' ? '친구' : friend.direction === 'outgoing' ? '요청 보냄' : '대기 중'}</small>
@@ -24,20 +24,25 @@ function FriendRow({ friend, onRespond }) {
 
 export default function ShareSettingsPanel({ sharing, embedded = false }) {
   const [email, setEmail] = useState('');
-  const [requesting, setRequesting] = useState(false);
+  const busy = sharing.friendsLoading || sharing.friendSaving;
 
   async function submitFriendRequest(event) {
     event.preventDefault();
     const nextEmail = email.trim();
-    if (!nextEmail) return;
-    setRequesting(true);
+    if (!nextEmail || busy) return;
     try {
       await sharing.sendFriendRequest(nextEmail);
       setEmail('');
     } catch {
       // useSharing exposes a readable error message in this panel.
-    } finally {
-      setRequesting(false);
+    }
+  }
+
+  async function respond(friendshipId, status) {
+    try {
+      await sharing.respondToFriendship(friendshipId, status);
+    } catch {
+      // The same panel reports failures for incoming and outgoing requests.
     }
   }
 
@@ -45,31 +50,37 @@ export default function ShareSettingsPanel({ sharing, embedded = false }) {
     <>
       <div className="settings-row strong-row compact-info-row">
         <div>
-          <strong>친구 비교</strong>
-          <span>카테고리별 공유는 카테고리 관리에서 조정합니다.</span>
+          <strong>영상 친구 비교</strong>
+          <span>카테고리 설정에서 ‘영상시청’을 선택해 비교를 켤 수 있어요. 같은 작품을 본 친구와 서로 비교를 켜면 표시 이름, 평점, 시청 기간과 후기 또는 메모 앞 140자가 보입니다.</span>
         </div>
       </div>
 
       <form className="friend-request-form" onSubmit={submitFriendRequest}>
         <input
           value={email}
+          disabled={sharing.friendSaving}
           onChange={(event) => setEmail(event.target.value)}
           placeholder="친구 이메일"
+          aria-label="친구 이메일"
           inputMode="email"
-          autoComplete="email"
+          autoComplete="off"
         />
-        <button type="submit" className="primary-button compact" disabled={requesting || !email.trim()}>
+        <button type="submit" className="primary-button compact" disabled={busy || !email.trim()}>
           요청
         </button>
       </form>
 
-      {sharing.friendError && <p className="form-error">{sharing.friendError}</p>}
+      {sharing.friendsLoading && <p className="muted" role="status">친구 목록을 불러오는 중입니다.</p>}
+      {sharing.friendError && <div>
+        <p className="form-error" role="alert">{sharing.friendError}</p>
+        <button type="button" className="secondary-button compact" disabled={busy} onClick={sharing.reloadFriends}>친구 목록 다시 불러오기</button>
+      </div>}
 
       <div className="friend-list">
         {sharing.friends.slice(0, 4).map((friend) => (
-          <FriendRow key={friend.id} friend={friend} onRespond={sharing.respondToFriendship} />
+          <FriendRow key={friend.id} friend={friend} onRespond={respond} disabled={busy} />
         ))}
-        {!sharing.loading && sharing.friends.length === 0 && (
+        {!busy && !sharing.friendError && sharing.friends.length === 0 && (
           <p className="empty-text compact-empty">아직 연결된 친구가 없습니다.</p>
         )}
       </div>
@@ -85,7 +96,7 @@ export default function ShareSettingsPanel({ sharing, embedded = false }) {
           <p className="eyebrow">Sharing</p>
           <h2>친구/공유</h2>
         </div>
-        <span>{sharing.sharedCount}개 공유</span>
+        <span>{sharing.shareError ? '확인 실패' : !sharing.shareReady ? '확인 중' : sharing.sharedCount ? '영상 비교 켜짐' : '영상 비교 꺼짐'}</span>
       </div>
       {content}
     </section>

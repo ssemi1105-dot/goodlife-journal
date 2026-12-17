@@ -1,20 +1,16 @@
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
-import { calcLineItemAmount, formatMoney, getInvestmentRecordType, toNumber } from '../utils/recordUtils';
+import { calcLineItemAmount, diningPayment, formatInvestmentValue, formatMoney, getInvestmentRecordType, isMovieRecord, toNumber } from '../utils/recordUtils';
+import { formatLocalAmount, travelCosts } from '../utils/travelCosts';
 import { displayText, getDisplayData, hasValue, isEnabled, numberText } from '../utils/recordPresentation';
 import RatingPreview from './ui/RatingPreview';
 import { workoutDuration, workoutPace, workoutTimestamp } from '../utils/workoutSummary';
 
 const UNITS = { interestRate: '%', refundRate: '%', profitLossRate: '%', realizedProfitRate: '%', quantity: '주', soldQuantity: '주', catchCount: '마리', weight: 'kg', bodyWeight: 'kg', armCm: 'cm', waistCm: 'cm', thighCm: 'cm', calfCm: 'cm', odometerKm: 'km', nextServiceKm: 'km', days: '일', grantDays: '일', peopleCount: '명' };
 
-export function formatLocalAmount(value, currency) {
-  const unit = String(currency || '').trim().toUpperCase();
-  if (/^[A-Z]{3}$/.test(unit)) {
-    try { return new Intl.NumberFormat('ko-KR', { style: 'currency', currency: unit, currencyDisplay: 'code' }).format(toNumber(value)); } catch { /* Preserve an unrecognized unit as text. */ }
-  }
-  return `${numberText(value)} ${unit || '(통화 미지정)'}`;
-}
+export { formatLocalAmount };
 
 function visibleField(record, field, data) {
+  if (record.category_id === 'video' && isMovieRecord(data) && ['episodeStart', 'episodeEnd'].includes(field.id)) return false;
   if (['date', 'photo', 'photos', 'rating'].includes(field.id) || field.type === 'dateRange') return false;
   const titleField = CATEGORY_MAP[record.category_id]?.titleField;
   if (field.id === titleField && field.type !== 'lineItems' && field.type !== 'textarea') return false;
@@ -36,7 +32,8 @@ function visibleField(record, field, data) {
   return true;
 }
 
-function DetailValue({ field, value, data }) {
+function DetailValue({ field, value, data, category }) {
+  if (category === 'investment' && field.type === 'money') return formatInvestmentValue(value, data.market, field.id.endsWith('Price'));
   if (field.id === 'durationSeconds') return workoutDuration(value);
   if (field.id === 'distanceMeters') return `${numberText(toNumber(value) / 1000)}km`;
   if (['startedAt', 'endedAt'].includes(field.id)) return workoutTimestamp(value);
@@ -71,13 +68,23 @@ function DetailValue({ field, value, data }) {
 
 export default function RecordDetailFields({ record }) {
   const data = getDisplayData(record);
+  const travel = record.category_id === 'overseasTravel' && travelCosts(data, record.amount);
   return <div className="detail-fields record-detail-grid">
+    {record.category_id === 'dining' && <div className="record-detail-field">
+      <span>식사 총액</span><div>{formatMoney(diningPayment(record.data, record.amount).diningTotal)}</div>
+    </div>}
+    {travel && travel.travelTotalMode === 'auto' && travel.exchangeRate && <div className="record-detail-field is-wide">
+      <span>현지 지출 환산</span>
+      <div>{formatLocalAmount(travel.localTotal, travel.currency)} × {travel.exchangeRate}원 = {formatMoney(travel.convertedLocal)}</div>
+    </div>}
     {(CATEGORY_MAP[record.category_id]?.fields || []).map((field) => {
       const value = data[field.id];
       if (!visibleField(record, field, data) || !hasValue(value) || (Array.isArray(value) && value.length === 0)) return null;
       const wide = ['textarea', 'lineItems', 'tags'].includes(field.type) || ['memo', 'content', 'steps', 'analysis'].includes(field.id);
+      const sellBasis = field.id === 'avgBuyPrice' && getInvestmentRecordType(data) === 'sell';
+      const label = field.id === 'durationSeconds' ? '운동 시간' : field.id === 'distanceMeters' ? '거리' : field.label;
       return <div className={`record-detail-field${wide ? ' is-wide' : ''}`} key={field.id}>
-        <span>{field.id === 'durationSeconds' ? '운동 시간' : field.id === 'distanceMeters' ? '거리' : field.label}</span><div><DetailValue field={field} value={value} data={data} /></div>
+        <span>{sellBasis ? '매도 시 평단가' : label}</span><div><DetailValue field={field} value={value} data={data} category={record.category_id} /></div>
       </div>;
     })}
   </div>;

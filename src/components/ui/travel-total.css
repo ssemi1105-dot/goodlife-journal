@@ -1,0 +1,13 @@
+.travel-payment { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.travel-payment > small, .travel-total-hint {
+  font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--text-muted); word-break: keep-all;
+}
+.travel-payment > small { margin-bottom: 8px; }
+.travel-total-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.travel-total-hint button {
+  flex: none; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 10px;
+  color: var(--accent-strong); background: var(--accent-soft); font-weight: 700;
+}
+.local-total { gap: 8px; }
+.local-total > span { flex: none; }
+.local-total strong { overflow-wrap: anywhere; text-align: right; }

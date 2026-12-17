@@ -1,280 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { ArrowLeft, Search } from 'lucide-react';
 import CategoryIcon from './ui/CategoryIcon';
-import { buildInvestmentLedger, calcAnnualLeave, formatMoney, getInvestmentRecordType, toNumber } from '../utils/recordUtils';
-import { fetchKisPrice } from '../services/kisApiClient';
+import { calcAnnualLeave, toNumber } from '../utils/recordUtils';
+import InvestmentAccount from './InvestmentAccount';
 import RecordCard from './RecordCard';
 import SearchModal from './SearchModal';
-import InvestmentMoodImage from './ui/InvestmentMoodImage';
 import { KpassMonthlyList, KpassSummary } from './KpassRecords';
 import AnnualLeaveGrid from './AnnualLeaveGrid';
 import CategoryRecordSummary from './CategoryRecordSummary';
 import TcxImportPanel from './TcxImportPanel';
 import { WorkoutMonthlyList } from './WorkoutRecords';
-
-function InvestmentPortfolio({ records, onPriceUpdate, paused = false }) {
-  const [loading, setLoading] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [refreshMessage, setRefreshMessage] = useState('자동 갱신 대기 중');
-  const refreshRunningRef = useRef(false);
-  const recordsRef = useRef(records);
-  const onPriceUpdateRef = useRef(onPriceUpdate);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
-
-  useEffect(() => {
-    recordsRef.current = records;
-    onPriceUpdateRef.current = onPriceUpdate;
-  }, [onPriceUpdate, records]);
-
-  const ledger = buildInvestmentLedger(records);
-  const summary = ledger.positions.reduce(
-    (total, record) => {
-      total.buyTotal += record.buyTotal;
-      total.currentTotal += record.currentTotal;
-      return total;
-    },
-    { buyTotal: 0, currentTotal: 0 },
-  );
-  const profit = summary.currentTotal - summary.buyTotal;
-  const rate = summary.buyTotal > 0 ? (profit / summary.buyTotal) * 100 : 0;
-  const profitClass = profit >= 0 ? 'profit-plus' : 'profit-minus';
-  const hasQuoteValue = (value) => value !== null && value !== undefined && value !== '';
-
-  const handleRefresh = useCallback(async ({ silent = false } = {}) => {
-    if (refreshRunningRef.current || pausedRef.current || document.hidden) return;
-    const updatePrice = onPriceUpdateRef.current;
-    const currentRecords = recordsRef.current;
-
-    if (!updatePrice) {
-      setRefreshMessage('현재가 저장 함수가 연결되지 않았습니다.');
-      return;
-    }
-
-    const investmentRecords = currentRecords.filter((record) => record.data?.symbol && getInvestmentRecordType(record.data || {}) !== 'sell');
-    if (investmentRecords.length === 0) {
-      setRefreshMessage('종목코드가 입력된 항목이 없습니다.');
-      return;
-    }
-    const quoteGroups = [...investmentRecords.reduce((groups, record) => {
-      const key = `${record.data?.market || 'KR'}:${String(record.data?.symbol || '').trim().toUpperCase()}`;
-      groups.set(key, [...(groups.get(key) || []), record]);
-      return groups;
-    }, new Map()).values()];
-
-    refreshRunningRef.current = true;
-    setLoading(true);
-    if (!silent) setRefreshMessage('현재가 조회 중...');
-    let successCount = 0;
-    const failedSymbols = [];
-
-    try {
-      for (const groupRecords of quoteGroups) {
-        const seedRecord = groupRecords[0];
-        const { symbol, market } = seedRecord.data;
-        try {
-          const result = await fetchKisPrice({ symbol, market: market || 'KR' });
-          const currentPrice = toNumber(result?.currentPrice);
-          if (!currentPrice) throw new Error('현재가 응답이 비어 있습니다.');
-          const quotePatch = {
-            currentPrice,
-            ...(hasQuoteValue(result?.previousClose) ? { previousClose: toNumber(result.previousClose) } : {}),
-            ...(hasQuoteValue(result?.priceChange) ? { priceChange: toNumber(result.priceChange) } : {}),
-            ...(hasQuoteValue(result?.priceChangeRate) ? { priceChangeRate: toNumber(result.priceChangeRate) } : {}),
-            priceFetchedAt: result.fetchedAt || new Date().toISOString(),
-          };
-
-          for (const record of groupRecords) {
-            if (pausedRef.current || document.hidden) return;
-            const recordType = getInvestmentRecordType(record.data || {});
-            const safeQuantity = toNumber(record.data?.quantity);
-            const buyAmount = recordType === 'buy' ? toNumber(record.data?.avgBuyPrice) * safeQuantity : 0;
-            const currentAmount = recordType === 'buy' ? currentPrice * safeQuantity : 0;
-            const profitLoss = currentAmount - buyAmount;
-            const profitLossRate = buyAmount > 0 ? (profitLoss / buyAmount) * 100 : 0;
-            const previousPrice = toNumber(record.data?.currentPrice);
-            const quoteChanged = Object.entries(quotePatch)
-              .filter(([key]) => key !== 'priceFetchedAt')
-              .some(([key, value]) => record.data?.[key] !== value);
-            if (previousPrice !== currentPrice || toNumber(record.data?.currentAmount) !== currentAmount || quoteChanged) {
-              await updatePrice(record.id, {
-                ...quotePatch,
-                ...(recordType === 'buy' ? { currentAmount, profitLoss, profitLossRate } : {}),
-              });
-            }
-          }
-          successCount += 1;
-        } catch (err) {
-          console.error(`${symbol} 조회 실패:`, err);
-          failedSymbols.push(symbol);
-        }
-      }
-
-      const updatedAt = new Date().toLocaleTimeString('ko-KR');
-      setLastUpdated(updatedAt);
-      if (failedSymbols.length > 0) {
-        setRefreshMessage(`${successCount}개 종목 확인, ${failedSymbols.length}개 실패`);
-      } else {
-        setRefreshMessage(`${successCount}개 종목 자동 갱신 완료`);
-      }
-    } finally {
-      setLoading(false);
-      refreshRunningRef.current = false;
-    }
-  }, []);
-
-  useEffect(() => {
-    pausedRef.current = paused;
-    handleRefresh({ silent: true });
-    const timer = window.setInterval(() => {
-      handleRefresh({ silent: true });
-    }, 5000);
-
-    return () => {
-      pausedRef.current = true;
-      window.clearInterval(timer);
-    };
-  }, [handleRefresh]);
-
-  return (
-    <section className={`portfolio-panel investment-account-card ${profit > 0 ? 'is-positive' : profit < 0 ? 'is-negative' : 'is-neutral'}`}>
-      <InvestmentMoodImage rate={rate} background />
-      <div className="investment-account-overlay" aria-hidden="true" />
-
-      <div className="portfolio-header investment-account-header">
-        <div>
-          <p className="eyebrow">My Account</p>
-          <h2>투자계좌 현황</h2>
-        </div>
-        <div className="investment-refresh-group">
-          <button
-            className="secondary-button investment-refresh-button"
-            type="button"
-            onClick={() => handleRefresh()}
-            disabled={loading}
-          >
-            {loading ? '조회 중...' : '수동 갱신'}
-          </button>
-          {lastUpdated && <span>마지막 업데이트: {lastUpdated}</span>}
-          <span>{refreshMessage}</span>
-        </div>
-      </div>
-
-      <div className="investment-account-content">
-        <div className="investment-main-value readable-value-panel">
-          <span>현재평가금액</span>
-          <strong>{formatMoney(summary.currentTotal)}</strong>
-        </div>
-
-        <div className="investment-account-metrics">
-          <div className="readable-value-panel">
-            <span>매수총액</span>
-            <strong>{formatMoney(summary.buyTotal)}</strong>
-          </div>
-          <div className="readable-value-panel">
-            <span>수익금</span>
-            <strong className={profitClass}>{profit >= 0 ? '+' : ''}{formatMoney(profit)}</strong>
-          </div>
-          <div className="readable-value-panel">
-            <span>수익률</span>
-            <strong className={profitClass}>{profit >= 0 ? '+' : ''}{rate.toFixed(2)}%</strong>
-          </div>
-          <div className="readable-value-panel">
-            <span>보유종목</span>
-            <strong>{ledger.positions.length}개</strong>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function todayLocalIso() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function InvestmentPositionCard({ position, onSell }) {
-  const profitClass = position.profit >= 0 ? 'profit-plus' : 'profit-minus';
-  return (
-    <article className="investment-position-card">
-      <div className="investment-position-main">
-        <div>
-          <strong>{position.assetName}</strong>
-          <span>{position.symbol || position.market} · 잔여 {position.quantity.toLocaleString('ko-KR')}주</span>
-        </div>
-        <button type="button" className="secondary-button compact" onClick={() => onSell(position)}>매도</button>
-      </div>
-      <div className="investment-position-values">
-        <div><span>평균단가</span><strong>{formatMoney(position.avgBuyPrice)}</strong></div>
-        <div><span>현재가</span><strong>{formatMoney(position.currentPrice)}</strong></div>
-        <div><span>평가금액</span><strong>{formatMoney(position.currentTotal)}</strong></div>
-        <div><span>평가손익</span><strong className={profitClass}>{position.rate >= 0 ? '+' : ''}{position.rate.toFixed(2)}%</strong></div>
-      </div>
-    </article>
-  );
-}
-
-function InvestmentRecordSections({ records, onOpenRecord, onEdit, onDelete, onAdd }) {
-  const ledger = buildInvestmentLedger(records);
-
-  function openSellRecord(position) {
-    const sellDate = todayLocalIso();
-    onAdd('investment', {
-      date: sellDate,
-      sellDate,
-      recordType: 'sell',
-      investmentType: position.investmentType || '국내주식',
-      market: position.market || 'KR',
-      assetName: position.assetName || '',
-      symbol: position.symbol || '',
-      avgBuyPrice: position.avgBuyPrice || '',
-      soldQuantity: position.quantity || '',
-      sellPrice: position.currentPrice || '',
-      feeTax: '',
-      availableQuantity: position.quantity,
-      memo: position.assetName ? `${position.assetName} 매도 기록` : '매도 기록',
-    });
-  }
-
-  return (
-    <section className="investment-record-sections">
-      <div className="investment-record-section">
-        <header><h2>보유종목</h2><span>{ledger.positions.length}개</span></header>
-        <div className="record-list investment-position-list">
-          {ledger.positions.map((position) => (
-            <InvestmentPositionCard key={position.key} position={position} onSell={openSellRecord} />
-          ))}
-          {ledger.positions.length === 0 && <p className="empty-text compact-empty">보유 중인 종목이 없습니다.</p>}
-        </div>
-      </div>
-
-      <div className="investment-record-section">
-        <header><h2>관심종목</h2><span>{ledger.watchRecords.length}개</span></header>
-        <div className="record-list investment-record-list">
-          {ledger.watchRecords.map((record) => (
-            <RecordCard key={record.id} record={record} onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} showCategory={false} />
-          ))}
-          {ledger.watchRecords.length === 0 && <p className="empty-text compact-empty">추적 중인 관심종목이 없습니다.</p>}
-        </div>
-      </div>
-
-      <div className="investment-record-section">
-        <header><h2>거래내역</h2><span>{ledger.transactions.length}개</span></header>
-        <div className="record-list investment-record-list">
-          {ledger.transactions.map((record) => (
-            <RecordCard key={record.id} record={record} onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} showCategory={false} />
-          ))}
-          {ledger.transactions.length === 0 && <p className="empty-text compact-empty">매수·매도 기록이 없습니다.</p>}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 const BODY_METRICS = [
   { id: 'bodyWeight', label: '체중', unit: 'kg', color: '#0f766e' },
@@ -447,7 +183,6 @@ export default function CategoryView({ categoryId, records, onBack, onAdd, onOpe
         <button className="primary-button compact" onClick={(event) => onAdd(categoryId, null, event.currentTarget)}>추가</button>
       </header>
 
-      {isInvestment && <InvestmentPortfolio records={categoryRecords} onPriceUpdate={onUpdateRecord} paused={quotesPaused} />}
       {isKpass && <KpassSummary records={categoryRecords} />}
       {isAnnualLeave && <AnnualLeaveSummary records={categoryRecords} onAdd={onAdd} onEdit={onEdit} />}
       {isBodyManagement && <BodyManagementSummary records={categoryRecords} />}
@@ -455,7 +190,9 @@ export default function CategoryView({ categoryId, records, onBack, onAdd, onOpe
       {categoryId === 'workout' && <TcxImportPanel onImport={onImportWorkout} />}
 
       {isInvestment ? (
-        <InvestmentRecordSections
+        <InvestmentAccount
+          onPriceUpdate={onUpdateRecord}
+          paused={quotesPaused}
           records={categoryRecords}
           onOpenRecord={onOpenRecord}
           onEdit={onEdit}

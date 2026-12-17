@@ -12,7 +12,7 @@ function normalizeArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
-export default function FieldInput({ field, value, onChange, onDraftChange, suggestions = [] }) {
+export default function FieldInput({ field, value, onChange, onDraftChange, onPhotoBusyChange, suggestions = [], currency }) {
   const [tagText, setTagText] = useState('');
   const [tmdbQuery, setTmdbQuery] = useState(typeof value === 'object' ? value?.title || value?.tmdbTitle || '' : value || '');
   const [tmdbResults, setTmdbResults] = useState([]);
@@ -148,11 +148,11 @@ export default function FieldInput({ field, value, onChange, onDraftChange, sugg
   }
 
   if (field.type === 'lineItems') {
-    return <LineItemsInput field={field} value={value} onChange={onChange} onDraftChange={onDraftChange} />;
+    return <LineItemsInput field={field} value={value} onChange={onChange} onDraftChange={onDraftChange} currency={currency} />;
   }
 
   if (field.type === 'photos') {
-    return <PhotoUploader value={value} onChange={onChange} />;
+    return <PhotoUploader value={value} onChange={onChange} onBusyChange={onPhotoBusyChange} />;
   }
 
   if (field.type === 'photo') {

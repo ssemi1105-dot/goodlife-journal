@@ -1,11 +1,15 @@
-import { formatMoney, getSalaryNet, toNumber, todayIso } from '../utils/recordUtils';
+import { formatMoney, getSalaryNet, recordAmount, recordDate, toNumber, todayIso } from '../utils/recordUtils';
 import { isEnabled } from '../utils/recordPresentation';
 
 export function categorySummaryValues(categoryId, records, date = new Date()) {
   const own = records.filter((record) => record.category_id === categoryId);
   const month = todayIso(date).slice(0, 7);
-  const monthly = own.filter((record) => (record.occurred_on || record.data?.date || '').startsWith(month));
+  const monthly = own.filter(record => recordDate(record).startsWith(month));
   const sum = (rows, getValue) => rows.reduce((total, record) => total + toNumber(getValue(record)), 0);
+  if (categoryId === 'dining') return [
+    { label: '내 부담금 합계', value: formatMoney(sum(own, recordAmount)) },
+    { label: '이번 달 내 부담금', value: formatMoney(sum(monthly, recordAmount)) },
+  ];
   if (categoryId === 'salary') {
     const salary = (record) => record.income_amount ?? (getSalaryNet(record.data || {}) + (isEnabled(record.data?.bonus) ? toNumber(record.data?.bonusAmount) : 0));
     return [{ label: '총 수입', value: formatMoney(sum(own, salary)), tone: 'income' }, { label: '이번 달 수입', value: formatMoney(sum(monthly, salary)), tone: 'income' }];

@@ -21,6 +21,25 @@ function HooksFixture() {
   const [userId, setUserId] = useState('A');
   const records = useRecords(userId);
   const settings = useAppSettings(userId);
+  React.useLayoutEffect(() => {
+    if (import.meta.env.VITE_SUPABASE_URL !== 'https://record-sync.invalid') return;
+    const find = id => {
+      const row = records.records.find(item => item.id === id);
+      if (!row) throw new Error(`Missing fixture row: ${id}`);
+      return row;
+    };
+    window.recordSync = {
+      rows: records.records.map(row => [row.id, row.title]),
+      reload: records.reloadRecords,
+      add: () => records.saveRecord('idea', { date: '2026-10-05', title: '신규' }, null, 'new'),
+      edit(id, title) {
+        const row = find(id);
+        return records.saveRecord(row.category_id, { ...row.data, title }, row);
+      },
+      remove: id => records.deleteRecord(find(id)),
+    };
+    return () => { delete window.recordSync; };
+  }, [records]);
   return <main>
     <button onClick={() => setUserId('B')}>Account B</button>
     <button onClick={() => setUserId(null)}>Sign out</button>
@@ -49,7 +68,8 @@ function Fixture() {
   const openCategory = (id) => { setBrowserMode(null); setCategory(id); setView('category'); };
   const onAdd = (id) => setModal({ categoryId: id || 'workMeal' });
   const onEdit = (record) => setModal({ categoryId: record.category_id, record });
-  window.fixture = { ...(window.fixture || {}), records, settings, setRecords, setSettings, openForm: onAdd, editMeal: () => onEdit(records[0]) };
+  window.fixture = { ...(window.fixture || {}), records, settings, setRecords, setSettings, openForm: onAdd, editMeal: () => onEdit(records[0]),
+    editRecord: id => onEdit(records.find(record => record.id === id)) };
   return <div className="app-shell journal-ui">
     {view === 'home' && <Dashboard profile={profile} records={records} settings={settings} filters={filters} onFiltersChange={setFilters}
       onAdd={onAdd} onOpenCategory={openCategory} onOpenRecord={onEdit} onEdit={onEdit} onDelete={() => {}}
@@ -70,6 +90,9 @@ function Fixture() {
       onSave={async (categoryId, formData, record, draftId) => {
         window.fixture.attemptIds = [...(window.fixture.attemptIds || []), draftId];
         if (window.fixture.failSave) throw new Error('테스트 저장 실패');
+        window.fixture.attachments = formData.photos?.map(({ file }) => ({
+          jpeg: file instanceof File && file.type === 'image/jpeg', bytes: file?.size,
+        }));
         const data = cleanRecordData(categoryId, formData);
         const next = { ...record, id: record?.id || draftId, user_id: 'fixture', category_id: categoryId, ...deriveRecordColumns(categoryId, data), data };
         window.fixture.saved = next;

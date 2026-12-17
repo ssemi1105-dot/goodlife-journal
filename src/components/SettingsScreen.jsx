@@ -3,6 +3,7 @@ import { CATEGORIES, CATEGORY_ICONS, FINANCE_MODES, getCategoryThemeStyle } from
 import { useSharing } from '../hooks/useSharing';
 import AdminUserList from './AdminUserList';
 import DataExportPanel from './DataExportPanel';
+import RecoveryPanel from './RecoveryPanel';
 import AuthDiagnosticsActions from './AuthDiagnosticsActions';
 import ShareSettingsPanel from './ShareSettingsPanel';
 import CompactToggle from './ui/CompactToggle';
@@ -58,24 +59,27 @@ export default function SettingsScreen({
   settings,
   records = [],
   isOwner = false,
+  settingsLoading = false,
+  settingsError = '',
+  saving = false,
+  saveError = '',
   onSaveSettings,
   onUpdateProfile,
   onSignOut,
   onBack,
   onBackfillWeather,
   onExportRecords,
+  recovery,
 }) {
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
-  const [profileName, setProfileName] = useState(profile?.display_name || '');
+  const [profileName, setProfileName] = useState(null);
   const [profileSaving, setProfileSaving] = useState(false);
-  const [sharingSavingCategory, setSharingSavingCategory] = useState('');
+  const [profileError, setProfileError] = useState('');
   const [weatherBackfill, setWeatherBackfill] = useState({ running: false, message: '' });
   const [openSections, setOpenSections] = useState(() => loadSectionState(userId));
-  const sharing = useSharing(userId, CATEGORIES);
+  const sharing = useSharing(userId);
 
-  useEffect(() => {
-    setProfileName(profile?.display_name || '');
-  }, [profile?.display_name]);
+  const settingsBlocked = settingsLoading || Boolean(settingsError);
 
   useEffect(() => {
     setOpenSections(loadSectionState(userId));
@@ -92,63 +96,76 @@ export default function SettingsScreen({
     })
     : settings.category_order;
 
-  function toggleSortByRecordCount() {
-    const orderIndex = Object.fromEntries(settings.category_order.map((id, index) => [id, index]));
-    const sortedOrder = [...settings.category_order].sort((a, b) =>
-      (countByCategory[b] || 0) - (countByCategory[a] || 0) || orderIndex[a] - orderIndex[b],
-    );
-    const nextEnabled = !settings.sort_by_record_count;
-    onSaveSettings({
-      ...settings,
-      sort_by_record_count: nextEnabled,
-      category_order: nextEnabled ? sortedOrder : settings.category_order,
-    });
-  }
-
-  async function toggleHidden(categoryId) {
-    const hidden = settings.hidden_categories.includes(categoryId)
-      ? settings.hidden_categories.filter((id) => id !== categoryId)
-      : [...settings.hidden_categories, categoryId];
-    await onSaveSettings({ ...settings, hidden_categories: hidden });
-    setSelectedCategoryId(null);
-  }
-
-  async function setFinanceMode(categoryId, mode) {
-    await onSaveSettings({
-      ...settings,
-      finance_modes: { ...settings.finance_modes, [categoryId]: mode },
-    });
-    setSelectedCategoryId(null);
-  }
-
-  async function toggleFavorite(categoryId, checked) {
-    const current = settings.favorite_categories || [];
-    const favoriteCategories = checked
-      ? [...current.filter((id) => id !== categoryId), categoryId]
-      : current.filter((id) => id !== categoryId);
-    await onSaveSettings({ ...settings, favorite_categories: favoriteCategories });
-  }
-
-  async function setCategorySharing(categoryId, checked) {
-    setSharingSavingCategory(categoryId);
+  async function saveChange(update) {
+    if (settingsBlocked) return;
     try {
-      await sharing.setCategoryShared(categoryId, checked);
-      setSelectedCategoryId(null);
-    } catch (error) {
-      window.alert(error.message || '공유 설정 저장에 실패했습니다. Supabase 설정을 확인해 주세요.');
-    } finally {
-      setSharingSavingCategory('');
+      await onSaveSettings(update);
+    } catch {
+      // The settings hook rolls back failed writes and exposes the error in the active screen.
     }
   }
 
+  function toggleSortByRecordCount(enabled) {
+    saveChange(current => ({
+      ...current,
+      sort_by_record_count: enabled,
+      category_order: enabled ? [...settings.category_order].sort((a, b) => (countByCategory[b] || 0) - (countByCategory[a] || 0)) : current.category_order,
+    }));
+  }
+
+  function toggleHidden(categoryId) {
+    saveChange(current => ({
+      ...current,
+      hidden_categories: current.hidden_categories.includes(categoryId)
+        ? current.hidden_categories.filter(id => id !== categoryId)
+        : [...current.hidden_categories, categoryId],
+    }));
+    setSelectedCategoryId(null);
+  }
+
+  function setFinanceMode(categoryId, mode) {
+    saveChange(current => ({
+      ...current,
+      finance_modes: { ...current.finance_modes, [categoryId]: mode },
+    }));
+    setSelectedCategoryId(null);
+  }
+
+  function toggleFavorite(categoryId, checked) {
+    saveChange(current => {
+      const rest = current.favorite_categories.filter(id => id !== categoryId);
+      return { ...current, favorite_categories: checked ? [...rest, categoryId] : rest };
+    });
+  }
+
+  async function setCategorySharing(categoryId, checked) {
+    try {
+      await sharing.setCategoryShared(categoryId, checked);
+    } catch {
+      // Keep the dialog open for the hook's retry action.
+    }
+  }
+
+  const name = profileName ?? profile?.display_name ?? '';
   async function saveProfileName() {
-    const nextName = profileName.trim() || '사용자';
+    const nextName = name.trim() || '사용자';
     setProfileSaving(true);
+    setProfileError('');
     try {
       await onUpdateProfile({ display_name: nextName });
-      setProfileName(nextName);
+      setProfileName(null);
+    } catch {
+      setProfileError('이름을 저장하지 못했습니다. 다시 시도해주세요.');
     } finally {
       setProfileSaving(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      await onSignOut();
+    } catch {
+      setProfileError('로그아웃하지 못했습니다. 연결을 확인하고 다시 시도해주세요.');
     }
   }
 
@@ -176,31 +193,31 @@ export default function SettingsScreen({
     }
   }
 
-  async function updateReminderSetting(key, patch) {
-    const current = settings.reminder_settings || {};
-    await onSaveSettings({
-      ...settings,
+  function updateReminderSetting(key, patch) {
+    saveChange(current => ({
+      ...current,
       reminder_settings: {
-        ...current,
-        [key]: {
-          ...(current[key] || {}),
-          ...patch,
-        },
+        ...current.reminder_settings,
+        [key]: { ...current.reminder_settings?.[key], ...patch },
       },
-    });
+    }));
   }
 
   function toggleSettingsSection(sectionId) {
     setOpenSections((current) => {
       const next = { ...current, [sectionId]: !current[sectionId] };
-      window.localStorage.setItem(getSectionStorageKey(userId), JSON.stringify(next));
+      try {
+        window.localStorage.setItem(getSectionStorageKey(userId), JSON.stringify(next));
+      } catch { /* Opening the panel still works without local storage. */ }
       return next;
     });
   }
 
   const selectedCategory = CATEGORIES.find((category) => category.id === selectedCategoryId);
   const selectedHidden = selectedCategory ? settings.hidden_categories.includes(selectedCategory.id) : false;
-  const selectedShared = selectedCategory ? Boolean(sharing.shareSettings[selectedCategory.id]?.is_shared) : false;
+  const selectedShared = sharing.sharedCount === 1;
+  const sharingSummary = sharing.shareLoading ? '확인 중' : !sharing.shareReady ? '확인 필요'
+    : selectedShared ? '영상 비교 켜짐' : '영상 비교 꺼짐';
   const selectedFavorite = selectedCategory ? Boolean(settings.favorite_categories?.includes(selectedCategory.id)) : false;
 
   return (
@@ -211,7 +228,9 @@ export default function SettingsScreen({
           <p className="eyebrow">Settings</p>
           <h1>설정</h1>
         </div>
+        {(settingsLoading || saving) && <small role="status">{settingsLoading ? '불러오는 중' : '저장 중'}</small>}
       </header>
+      {saveError && !selectedCategory && <p className="form-error" role="alert">{saveError}</p>}
 
       <SettingsSection
         sectionId="profile"
@@ -225,7 +244,8 @@ export default function SettingsScreen({
         <label className="field compact-field">
           <span>이름</span>
           <input
-            value={profileName}
+            value={name}
+            disabled={profileSaving}
             onChange={(event) => setProfileName(event.target.value)}
             autoComplete="name"
             placeholder="표시 이름"
@@ -235,15 +255,16 @@ export default function SettingsScreen({
           <button className="primary-button compact" type="button" onClick={saveProfileName} disabled={profileSaving}>
             {profileSaving ? '저장 중' : '저장'}
           </button>
-          <button className="secondary-button compact" type="button" onClick={onSignOut}>로그아웃</button>
+          <button className="secondary-button compact" type="button" onClick={signOut}>로그아웃</button>
         </div>
+        {profileError && <p role="alert" className="form-error">{profileError}</p>}
       </SettingsSection>
 
       <SettingsSection
         sectionId="sharing"
         eyebrow="Sharing"
         title="친구/공유"
-        summary={`${sharing.sharedCount}개 공유`}
+        summary={sharingSummary}
         open={Boolean(openSections.sharing)}
         onToggle={toggleSettingsSection}
         className="share-settings-panel"
@@ -261,6 +282,7 @@ export default function SettingsScreen({
         action={(
           <CompactToggle
             checked={Boolean(settings.sort_by_record_count)}
+            disabled={settingsBlocked}
             onChange={toggleSortByRecordCount}
             label="기록순"
           />
@@ -277,6 +299,7 @@ export default function SettingsScreen({
                 type="button"
                 className={hidden ? 'category-setting-card is-hidden' : 'category-setting-card'}
                 key={category.id}
+                disabled={settingsBlocked}
                 onClick={() => setSelectedCategoryId(category.id)}
               >
                 <div className="category-setting-head">
@@ -286,7 +309,7 @@ export default function SettingsScreen({
                     <small>
                       {countByCategory[category.id] || 0}개 · {hidden ? '숨김' : '표시'} · {FINANCE_MODES[settings.finance_modes[category.id] || 'excluded']}
                       {settings.favorite_categories?.includes(category.id) ? ' · 즐겨찾기' : ''}
-                      {sharing.shareSettings[category.id]?.is_shared ? ' · 공유' : ''}
+                      {sharing.supportsSharing?.(category.id) ? ` · ${sharingSummary}` : ''}
                     </small>
                   </div>
                 </div>
@@ -306,7 +329,9 @@ export default function SettingsScreen({
         onToggle={toggleSettingsSection}
         className="data-settings-panel"
       >
-        <DataExportPanel records={records} profile={profile} settings={settings} onExportRecords={onExportRecords} />
+        {settingsBlocked ? <p className="muted">설정을 불러온 후 내보낼 수 있습니다.</p>
+          : <DataExportPanel userId={userId} records={records} profile={profile} settings={settings} onExportRecords={onExportRecords} />}
+        {recovery && <RecoveryPanel key={userId} userId={userId} recovery={recovery} />}
         <AuthDiagnosticsActions />
       </SettingsSection>
 
@@ -319,6 +344,7 @@ export default function SettingsScreen({
         onToggle={toggleSettingsSection}
         className="integration-panel"
       >
+        <fieldset className="reminder-settings" disabled={settingsBlocked}>
         <div className="settings-row reminder-setting-row">
           <div>
             <strong>월급 등록 알림</strong>
@@ -388,6 +414,7 @@ export default function SettingsScreen({
             />
           </div>
         </div>
+        </fieldset>
         <div className="settings-row">
           <div>
             <strong>한국투자 API</strong>
@@ -427,7 +454,7 @@ export default function SettingsScreen({
 
       {selectedCategory && (
         <div className="modal-backdrop">
-          <section className="category-option-modal bottom-sheet">
+          <section className="category-option-modal bottom-sheet" role="dialog" aria-modal="true" aria-label={selectedCategory.label}>
             <header className="modal-header">
               <div className="category-setting-head">
                 <span className="tile-icon" style={getCategoryThemeStyle(selectedCategory.id)}>
@@ -476,17 +503,27 @@ export default function SettingsScreen({
               </div>
             </div>
 
-            <div className="category-option-group">
-              <CompactToggle
-                checked={selectedShared}
-                onChange={(checked) => setCategorySharing(selectedCategory.id, checked)}
-                disabled={sharingSavingCategory === selectedCategory.id}
-                label={selectedShared ? '공유 ON' : '공유 OFF'}
-              />
-              <p className="muted compact-help">
-                친구 관계이고 서로 공유를 켠 경우에만 비교에 사용됩니다.
-              </p>
-            </div>
+            {saveError && <p className="form-error" role="alert">{saveError}</p>}
+            {sharing.supportsSharing?.(selectedCategory.id) && (
+              <div className="category-option-group video-comparison">
+                {sharing.shareReady ? (
+                  <CompactToggle
+                    checked={selectedShared}
+                    onChange={(checked) => setCategorySharing(selectedCategory.id, checked)}
+                    disabled={sharing.shareSaving}
+                    label={sharing.shareSaving ? '저장 중' : '영상 친구 비교'}
+                  />
+                ) : sharing.shareError ? (
+                  <div>
+                    <p className="form-error" role="alert">{sharing.shareError}</p>
+                    <button type="button" className="secondary-button compact" onClick={sharing.reloadShareSettings}>다시 확인</button>
+                  </div>
+                ) : <span role="status">영상 비교 설정 확인 중</span>}
+                <p className="muted compact-help">
+                  같은 작품을 본 친구와 서로 비교를 켜면 내 표시 이름, 평점, 시청 기간과 후기 또는 메모 앞 140자가 보입니다.
+                </p>
+              </div>
+            )}
           </section>
         </div>
       )}

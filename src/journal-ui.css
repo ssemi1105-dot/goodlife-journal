@@ -33,6 +33,53 @@
 .journal-ui .secondary-button, .journal-ui .icon-button { background: var(--surface); border-color: var(--border); box-shadow: none; }
 .journal-ui .icon-button { display: inline-flex; align-items: center; justify-content: center; }
 .journal-ui button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.record-form-body > fieldset, .reminder-settings { display: contents; }
+.settings-screen .video-comparison { flex-wrap: wrap; gap: 8px; }
+.video-comparison .compact-help { flex-basis: 100%; line-height: 1.55; word-break: keep-all; }
+.record-modal .receipt-ocr-box .form-error { color: var(--danger); }
+.receipt-orders { display: grid; gap: 8px; padding: 13px; border-radius: 14px; background: var(--accent-soft); margin-bottom: 14px; }
+.receipt-orders > strong { font-size: 15px; color: var(--accent-strong); }
+.receipt-orders p, .receipt-order small { margin: 0; color: #53667f; font-size: 12px; line-height: 1.5; word-break: keep-all; }
+.receipt-order { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; background: var(--surface); border: 1px solid #d6e4f7; border-radius: 10px; padding: 10px; text-align: left; font-size: 14px; }
+.receipt-order span { min-width: 0; overflow-wrap: anywhere; }
+.receipt-order small { display: block; font-weight: 500; }
+.receipt-orders .receipt-dismiss { border: 0; padding: 7px 2px; color: var(--accent-strong); background: transparent; font-size: 13px; }
+.dining-group { grid-column: 1 / -1; min-width: 0; }
+.dining-settlement { display: grid; gap: 9px; margin-top: 10px; padding: 13px; border-radius: 13px; background: var(--accent-soft); }
+.dining-settlement > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; font-size: 14px; }
+.dining-settlement > div:nth-child(2), .dining-settlement > div:nth-child(2) strong { color: var(--accent-strong); font-weight: 700; }
+.dining-settlement label { display: grid; gap: 5px; font-size: 12px; color: #4d6484; }
+.record-modal .modal-actions button:disabled { opacity: .65; cursor: wait; }
+.delivery-payment { grid-column: 1 / -1; }
+.delivery-payment-hint {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--text-muted); word-break: keep-all;
+}
+.delivery-payment-hint button {
+  flex: none; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 10px;
+  color: var(--accent-strong); background: var(--accent-soft); font-weight: 700;
+}
+.quantity-line-item > label { min-width: 0; }
+.quantity-line-item > label > span { display: none; }
+@media (max-width: 560px) {
+  .quantity-line-item, .quantity-line-item.has-discount {
+    grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px;
+  }
+  .quantity-line-item > input { grid-column: 1 / 7; }
+  .quantity-line-item > .line-item-amount {
+    grid-area: 1 / 7 / 2 / 11; font-size: 12px; white-space: normal; overflow-wrap: anywhere;
+    border-color: transparent; background: var(--accent-soft); color: var(--accent-strong);
+  }
+  .quantity-line-item > button { grid-area: 1 / 11 / 2 / -1; justify-self: end; }
+  .quantity-line-item > label { grid-row: 2; }
+  .quantity-line-item > label > span { display: block; margin: 2px 0 4px; color: var(--text-muted); font-size: 12px; }
+  .quantity-line-item .line-item-unitPrice { grid-column: 1 / 9; }
+  .quantity-line-item .line-item-quantity { grid-column: 9 / -1; }
+  .quantity-line-item.has-discount .line-item-unitPrice { grid-column: 1 / 6; }
+  .quantity-line-item.has-discount .line-item-quantity { grid-column: 6 / 9; }
+  .quantity-line-item .line-item-discountAmount { grid-column: 9 / -1; }
+}
 .journal-ui button { -webkit-tap-highlight-color: transparent; }
 .journal-ui .record-card { border: 0; border-radius: 22px; box-shadow: var(--shadow-card); background: var(--surface); }
 .journal-ui .record-card:hover { box-shadow: var(--shadow-card-hover); transform: none; }

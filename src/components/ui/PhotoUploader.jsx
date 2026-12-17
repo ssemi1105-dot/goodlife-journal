@@ -13,7 +13,10 @@ function loadImage(file) {
       URL.revokeObjectURL(url);
       resolve(image);
     };
-    image.onerror = reject;
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('사진을 열 수 없습니다.'));
+    };
     image.src = url;
   });
 }
@@ -45,7 +48,6 @@ async function compressImage(file) {
   const compressedFile = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
   return {
     file: compressedFile,
-    previewUrl: URL.createObjectURL(compressedFile),
     width,
     height,
     size: compressedFile.size,
@@ -54,46 +56,68 @@ async function compressImage(file) {
   };
 }
 
-export default function PhotoUploader({ value = [], onChange }) {
-  const [photos, setPhotos] = useState(Array.isArray(value) ? value : []);
-  const [busy, setBusy] = useState(false);
-  const inputRef = useRef(null);
-
+function PhotoPreview({ photo }) {
+  const [preview, setPreview] = useState(null);
   useEffect(() => {
-    setPhotos(Array.isArray(value) ? value : []);
-  }, [value]);
+    if (!photo.file) return;
+    const url = URL.createObjectURL(photo.file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo.file]);
+  return <img src={photo.file ? preview : photo.url || photo.signedUrl} alt="" />;
+}
+
+export default function PhotoUploader({ value, onChange, onBusyChange }) {
+  const photos = Array.isArray(value) ? value : [];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const batch = useRef(null);
+
+  useEffect(() => () => { batch.current = null; }, []);
 
   async function selectFiles(event) {
-    const files = Array.from(event.target.files || []).slice(0, Math.max(0, MAX_PHOTOS - photos.length));
-    if (files.length === 0) return;
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!files.length || batch.current) return;
+    if (files.length > MAX_PHOTOS - photos.length) {
+      setError(`사진은 최대 ${MAX_PHOTOS}장까지 첨부할 수 있습니다. 사진을 다시 선택해주세요.`);
+      return;
+    }
+    batch.current = files;
+    setError('');
     setBusy(true);
+    onBusyChange?.(true);
     try {
       const compressed = [];
       for (const file of files) {
         compressed.push(await compressImage(file));
+        if (batch.current !== files) return;
       }
-      const next = [...photos, ...compressed].slice(0, MAX_PHOTOS);
-      setPhotos(next);
-      onChange(next);
+      onChange([...photos, ...compressed]);
+    } catch {
+      if (batch.current === files) setError('사진을 처리하지 못해 이번에 선택한 사진은 추가하지 않았습니다. 다른 사진을 선택해주세요.');
     } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = '';
+      if (batch.current === files) {
+        batch.current = null;
+        onBusyChange?.(false);
+        setBusy(false);
+      }
     }
   }
 
   function remove(index) {
-    const next = photos.filter((_, itemIndex) => itemIndex !== index);
-    setPhotos(next);
-    onChange(next);
+    if (batch.current) return;
+    setError('');
+    onChange(photos.filter((_, itemIndex) => itemIndex !== index));
   }
 
   return (
     <div className="photo-uploader">
       <div className="photo-preview-grid">
         {photos.map((photo, index) => (
-          <div key={photo.path || photo.previewUrl || index}>
-            <img src={photo.previewUrl || photo.url || photo.signedUrl} alt="" />
-            <button type="button" onClick={() => remove(index)}>×</button>
+          <div key={photo.path || index}>
+            <PhotoPreview photo={photo} />
+            <button type="button" disabled={busy} aria-label={`사진 ${index + 1} 삭제`} onClick={() => remove(index)}>×</button>
             {photo.size && <small>{Math.round(photo.size / 1024)}KB</small>}
           </div>
         ))}
@@ -101,8 +125,9 @@ export default function PhotoUploader({ value = [], onChange }) {
       <label className="photo-add-button">
         <span>{busy ? '압축 중' : photos.length >= MAX_PHOTOS ? '사진 3/3' : '사진'}</span>
         {!busy && photos.length < MAX_PHOTOS && <small>추가</small>}
-        <input ref={inputRef} type="file" accept="image/*" multiple disabled={busy || photos.length >= MAX_PHOTOS} onChange={selectFiles} />
+        <input type="file" accept="image/*" multiple disabled={busy || photos.length >= MAX_PHOTOS} onChange={selectFiles} />
       </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
       <p className="input-hint">사진은 업로드 전 약 300KB 수준으로 압축됩니다.</p>
     </div>
   );

@@ -190,6 +190,84 @@ test('detail fields format currency and disabled state, keep name-only items and
   assert.match(legacy, /0원/);
 });
 
+test('dining saves the whole bill and counts only the personal payment, including a manual zero', () => {
+  const form = { menuItems: [{ name: '정식', unitPrice: 10000, quantity: 3 }], payRelation: '더치페이', peopleCount: '3' };
+  for (const [patch, expected] of [
+    [{}, 10000], [{ diningShare: '8000' }, 8000], [{ diningShare: '0' }, 0],
+    [{ payRelation: '얻어먹음', diningShare: 6000 }, 0], [{ payRelation: '내가쏨', diningShare: 100 }, 30000],
+    [{ payRelation: '' }, 30000],
+  ]) {
+    const data = storage.cleanRecordData('dining', { ...form, ...patch });
+    assert.equal(data.diningTotal, 30000);
+    if (data.payRelation !== '더치페이') {
+      assert.equal(data.peopleCount, undefined);
+      assert.equal(data.diningShare, undefined);
+    }
+    const columns = utils.deriveRecordColumns('dining', data);
+    assert.equal(columns.amount, expected);
+    assert.equal(utils.recordAmount({ ...columns, category_id: 'dining', data }), expected);
+  }
+  const cleared = storage.cleanRecordData('dining', { ...form, diningTotal: 30000, menuItems: [{ name: '', unitPrice: '' }] });
+  assert.equal(cleared.diningTotal, 0);
+  assert.equal(utils.deriveRecordColumns('dining', cleared).amount, 0);
+});
+
+test('legacy dining appears consistently in summaries, filters, details and exports without changing backup data', () => {
+  const record = { category_id: 'dining', occurred_on: '2026-10-01', amount: 30001,
+    data: { menuItems: ['국밥', null, { name: '전' }], payRelation: '더치페이', peopleCount: 2 } };
+  const original = structuredClone(record);
+  const date = new Date('2026-10-10T12:00:00+09:00');
+  assert.equal(utils.summarizeMonth([record], {}, date).expense, 15001);
+  assert.equal(utils.summarizePeriod([record], {}, 'month', date).expense, 15001);
+  assert.equal(utils.summarizeCategoryTotals([record], {}, 'month', date)[0].expense, 15001);
+  assert.equal(utils.filterRecords([record], { maxAmount: 15001 }).length, 1);
+  assert.equal(utils.filterRecords([record], { minAmount: 15002 }).length, 0);
+  assert.equal(summaries.categorySummaryValues('dining', [record], date)[1].value, '15,001원');
+  assert.equal(presentation.presentRecord(record).primary.value, '15,001원');
+  assert.match(renderToStaticMarkup(createElement(DetailFields, { record })), /30,001원/);
+  assert.equal(exports.exportFinance(record).expense, 15001);
+  assert.equal(exports.toExportRecord(record).amount, 30001);
+  assert.deepEqual(record, original);
+});
+
+test('movie dates override stale TV ranges in storage, filters, order and summaries while series keep their range', () => {
+  const data = { title: { mediaType: 'movie', title: '테스트 영화' }, date: '2026-10-03',
+    startDate: '2026-09-01', endDate: '2026-09-30', watchPeriod: {}, episodeStart: 1, episodeEnd: 8 };
+  const movie = { category_id: 'video', occurred_on: '2026-09-01', data };
+  const series = { ...movie, occurred_on: '2026-09-02', data: { ...data, mediaType: '드라마', startDate: '2026-09-02' } };
+  const date = new Date('2026-10-10T12:00:00+09:00');
+  const saved = storage.cleanRecordData('video', data);
+  assert.equal(saved.startDate, data.date);
+  assert.equal(saved.endDate, data.date);
+  for (const key of ['episodeStart', 'episodeEnd', 'watchPeriod']) assert.equal(saved[key], undefined);
+  assert.equal(utils.deriveRecordColumns('video', data).occurred_on, data.date);
+  assert.equal(presentation.getRecordPeriod(movie), '2026.10.03');
+  assert.equal(utils.filterRecords([series, movie])[0], movie);
+  assert.deepEqual(utils.filterRecords([series, movie], { dateFrom: '2026-10-01' }), [movie]);
+  assert.equal(summaries.categorySummaryValues('video', [series, movie], date)[1].value, '1건');
+  assert.equal(utils.summarizeMonth([series, movie], {}, date).count, 1);
+  assert.equal(exports.toExportRecord(movie).occurred_on, '2026-09-01');
+  const tv = storage.cleanRecordData('video', series.data);
+  assert.equal(tv.episodeEnd, 8);
+  assert.equal(utils.deriveRecordColumns('video', tv).occurred_on, series.occurred_on);
+  assert.equal(presentation.getRecordPeriod(series), '2026.09.02 ~ 2026.09.30');
+});
+
+test('overseas travel stores conversion inputs, rounds once and preserves a manual card payment', () => {
+  const form = { airfare: '300000', lodgingCost: 200000, currency: 'jpy', localExpenses: [{ amount: 501 }, { amount: 499 }] };
+  assert.throws(() => storage.cleanRecordData('overseasTravel', form), /환율/);
+  const saved = storage.cleanRecordData('overseasTravel', { ...form, exchangeRate: '9.5' });
+  assert.equal(saved.travelTotalMode, 'auto');
+  assert.equal(saved.krwAmount, 509500);
+  assert.equal(utils.deriveRecordColumns('overseasTravel', saved).amount, 509500);
+  const record = { category_id: 'overseasTravel', amount: 509500, data: saved };
+  assert.match(renderToStaticMarkup(createElement(DetailFields, { record })), /9,500원/);
+  assert.equal(storage.cleanRecordData('overseasTravel', { ...saved, exchangeRate: 10 }).krwAmount, 510000);
+  const manual = storage.cleanRecordData('overseasTravel', { ...form, krwAmount: '511000' });
+  assert.equal(manual.travelTotalMode, 'manual');
+  assert.equal(utils.deriveRecordColumns('overseasTravel', manual).amount, 511000);
+});
+
 test('annual leave separates grants, keeps each use and decimal days, and orders years and dates', () => {
   const records = [
     { id: 'grant', category_id: 'annual_leave', data: { recordType: 'grant', year: 2026, grantDays: 10.5 } },
@@ -213,7 +291,7 @@ test('amount-only edits override hidden stale unit prices in every line-item cat
   for (const [category, field] of [['workMeal', 'menuItems'], ['delivery', 'menuItems'], ['vehicle', 'expenseItems'], ['overseasTravel', 'localExpenses']]) {
     const normalized = utils.normalizeLineItem({ name: '김치찌개', unitPrice: '9000', amount: '12000', quantity: 1 });
     assert.equal(utils.calcLineItemAmount(normalized), 12000, category);
-    const data = storage.cleanRecordData(category, { [field]: [normalized] });
+    const data = storage.cleanRecordData(category, { [field]: [normalized], ...(category === 'overseasTravel' ? { currency: 'KRW' } : {}) });
     assert.equal(utils.toNumber(data[field]), 12000, category);
   }
   assert.equal(utils.deriveRecordColumns('workMeal', { menuItems: [{ name: '김치찌개', unitPrice: 9000, amount: 12000 }] }).amount, 12000);
@@ -235,12 +313,61 @@ test('payload trims only at save, drops empty rows and client IDs, preserves nam
   assert.equal(data.productItems[0].name, '양말');
   assert.equal(data.productItems[0].amount, 0);
   assert.ok(!('_clientId' in data.productItems[0]));
+  const freeItem = storage.cleanRecordData('shopping', { productItems: [
+    { name: '', unitPrice: '9000', quantity: '0' },
+    { name: '', unitPrice: '4000', quantity: 1, discountAmount: 4000 },
+  ] });
+  assert.deepEqual(freeItem.productItems.map(item => item.amount), [0, 0]);
 });
 
 test('delivery menu plus fee is recalculated, not stale total', () => {
   const data = storage.cleanRecordData('delivery', { menuItems: [{ name: '치킨', amount: 20000, unitPrice: 9000 }], deliveryFee: '3000', totalAmount: '12000' });
   assert.equal(data.totalAmount, 23000);
   assert.equal(utils.deriveRecordColumns('delivery', data).amount, 23000);
+});
+
+test('blank quantities count as one and explicit zero stays zero in line items, records and home totals', () => {
+  for (const [category, field] of [['dining', 'menuItems'], ['shopping', 'productItems']]) {
+    const discount = category === 'shopping' ? 1000 : 0;
+    for (const quantity of ['', undefined, null, 0, '0', '2']) {
+      const units = quantity === '' || quantity == null ? 1 : Number(quantity);
+      const expected = Math.max(0, 9000 * units - discount);
+      const item = { name: '테스트', unitPrice: '9000', quantity, discountAmount: discount, pricingMode: 'unit' };
+      const data = storage.cleanRecordData(category, { [field]: [item] });
+      const columns = utils.deriveRecordColumns(category, data);
+      assert.equal(utils.calcLineItemAmount(item), expected);
+      assert.equal(data[field][0].quantity, units);
+      assert.equal(data[field][0].amount, expected);
+      assert.equal(columns.amount, expected);
+      assert.equal(utils.getRecordFinanceValue({ category_id: category, ...columns }).expense, expected);
+      assert.deepEqual(storage.cleanRecordData(category, data), data);
+    }
+  }
+});
+
+test('manual delivery totals survive coupons, fee changes, zero payments and returning to automatic totals', () => {
+  const menuItems = [{ name: '치킨', amount: 20000, unitPrice: 9000 }];
+  for (const totalAmount of ['18000', '0', 0, 23000]) {
+    const form = { menuItems, deliveryFee: '3000', totalAmount, deliveryTotalMode: 'manual' };
+    const saved = storage.cleanRecordData('delivery', form);
+    const edited = storage.cleanRecordData('delivery', { ...saved, deliveryFee: '4000' });
+    assert.equal(edited.deliveryTotalMode, 'manual');
+    assert.equal(edited.totalAmount, Number(totalAmount));
+    assert.equal(utils.deriveRecordColumns('delivery', edited).amount, Number(totalAmount));
+    const automatic = storage.cleanRecordData('delivery', { ...edited, deliveryTotalMode: 'auto' });
+    assert.equal(automatic.totalAmount, 24000);
+    assert.equal(automatic.deliveryTotalMode, 'auto');
+  }
+});
+
+test('delivery records with only a payment or a legacy saved amount keep it when reopened', () => {
+  const totalOnly = storage.cleanRecordData('delivery', { menuItems: [], totalAmount: '18000' });
+  assert.equal(totalOnly.totalAmount, 18000);
+  assert.equal(totalOnly.deliveryTotalMode, 'manual');
+  assert.equal(utils.deliveryPayment({}, 18000).totalAmount, 18000);
+  const legacy = { menuItems: [{ name: '치킨', price: 20000 }], deliveryFee: '3000' };
+  assert.deepEqual(utils.deliveryPayment(legacy, 18000), { deliveryTotalMode: 'manual', totalAmount: 18000 });
+  assert.deepEqual(utils.deliveryPayment(legacy, 23000), { deliveryTotalMode: 'auto', totalAmount: 23000 });
 });
 
 test('salary recomputes every digit and respects explicit after-tax amounts and bonus', () => {
@@ -271,6 +398,48 @@ const sell = { id: 'sell', category_id: 'investment', occurred_on: '2026-05-03',
 test('valid sales reduce holdings and use chronological validation', () => {
   assert.doesNotThrow(() => utils.validateInvestmentLedger([sell, buy], new Set(['KR:000660'])));
   assert.equal(utils.buildInvestmentLedger([sell, buy]).positions[0].quantity, 6);
+});
+test('account illustrations keep the original seven return thresholds and files', async () => {
+  const { getInvestmentMood, default: Mood } = await server.ssrLoadModule('/src/components/ui/InvestmentMoodImage.jsx');
+  for (const [rate, label] of [[-31, '대참사'], [-30, '절망'], [-20, '슬픔'], [-10, '우울'], [-0.01, '우울'], [0, '평온'], [9.99, '평온'], [10, '기쁨'], [30, '광란']]) {
+    assert.equal(getInvestmentMood(rate).label, label);
+    const src = '/investment-moods/' + encodeURIComponent(label) + '.png';
+    assert.ok(renderToStaticMarkup(createElement(Mood, { rate, background: true })).includes(src));
+    const bytes = await readFile(new URL('../public' + src, import.meta.url));
+    assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
+  }
+});
+test('additional buys use remaining cost after a sale and replay backdated transactions', () => {
+  const data = { ...buy.data, date: '2026-05-04', avgBuyPrice: 160, quantity: 3 };
+  const { before, after } = utils.previewInvestmentBuy([sell, buy], data);
+  assert.equal(before.quantity, 6);
+  assert.equal(after.quantity, 9);
+  assert.equal(after.avgBuyPrice, 120);
+  assert.equal(after.buyTotal, 1080);
+  assert.equal(after.realizedProfit, 40);
+  const backdated = utils.previewInvestmentBuy([sell, buy], { ...data, date: '2026-05-01' });
+  assert.ok(Math.abs(backdated.after.avgBuyPrice - 1480 / 13) < 1e-10);
+  assert.equal(backdated.after.quantity, 9);
+  const edited = utils.previewInvestmentBuy([sell, buy], { ...data, date: buy.occurred_on, quantity: 7 }, buy);
+  assert.equal(edited.after.quantity, 3);
+  assert.equal(edited.after.avgBuyPrice, 160);
+  assert.match(utils.previewInvestmentBuy([sell, buy], { ...data, date: buy.occurred_on }, buy).error, /보유수량/);
+});
+test('a new holding resets closed positions, excludes watch entries, and separates markets', () => {
+  const old = { ...buy, data: { ...buy.data, currentPrice: 91 } };
+  const close = { ...sell, data: { ...sell.data, soldQuantity: 10 } };
+  const extra = { ...buy.data, date: '2026-05-04', avgBuyPrice: 120.25, quantity: 2.5 };
+  const watch = { ...buy, data: { ...buy.data, recordType: 'watch' } };
+  const reopened = utils.previewInvestmentBuy([watch, old, close], extra);
+  assert.equal(reopened.before, undefined);
+  assert.equal(reopened.after.avgBuyPrice, 120.25);
+  assert.equal(reopened.after.quantity, 2.5);
+  assert.equal(reopened.after.currentPrice, 0);
+  const otherMarket = utils.previewInvestmentBuy([buy], { ...extra, market: 'US' });
+  assert.equal(otherMarket.before, undefined);
+  assert.equal(otherMarket.after.quantity, 2.5);
+  assert.equal(utils.formatInvestmentValue(120.25, 'US', true), '$120.25');
+  assert.equal(utils.formatInvestmentValue(120.25, 'KR', true), '120.25원');
 });
 test('future buys cannot justify an earlier sale; changing/deleting a buy cannot orphan sales', () => {
   assert.throws(() => utils.validateInvestmentLedger([buy, { ...sell, occurred_on: '2026-05-01' }]), /당시 보유수량/);
@@ -312,15 +481,15 @@ function fakeClient(initial = [], options = {}) {
     upload: async (path) => { events.push(['upload', path]); return { error: options.uploadError || null }; },
     remove: async (paths) => { events.push(['removePhotos', paths]); return { error: null }; },
   }) }, from: () => {
-    let operation = 'select', payload, filters = [], range;
+    let operation = 'select', payload, filters = [], range, columns;
     const builder = {
-      select: () => builder,
+      select: (fields = '*') => { columns = fields; return builder; },
       eq: (key, value) => { filters.push([key, value]); return builder; },
       lte: () => builder,
       order: () => builder,
       range: (start, end) => { range = [start, end]; return builder; },
       update: (data) => { operation = 'update'; payload = data; return builder; },
-      upsert: (data) => { operation = 'upsert'; payload = data; return builder; },
+      insert: (data) => { operation = 'insert'; payload = data; return builder; },
       delete: () => { operation = 'delete'; return builder; },
       single: () => execute(true), maybeSingle: () => execute(true),
       then: (resolve, reject) => execute(false).then(resolve, reject),
@@ -338,7 +507,14 @@ function fakeClient(initial = [], options = {}) {
       }
       events.push([operation, payload, filters]);
       if (options.writeError) return { error: new Error('write failed') };
-      if (operation === 'delete') { matches.forEach((row) => rows.delete(row.id)); return { data: matches.map(({ id }) => ({ id })), error: null }; }
+      if (operation === 'delete') {
+        matches.forEach(row => rows.delete(row.id));
+        if (!columns) return { data: null, error: null };
+        const data = columns === '*' ? matches : matches.map(row => Object.fromEntries(
+          columns.split(',').map(key => [key.trim(), row[key.trim()]]),
+        ));
+        return { data, error: null };
+      }
       const record = operation === 'update' ? matches[0] && { ...matches[0], ...payload } : payload;
       if (!record) return { error: { code: 'PGRST116' } };
       rows.set(record.id, record);
@@ -367,7 +543,7 @@ const params = { userId: 'u', recordId: 'r', categoryId: 'shopping', formData: {
 test('photo upload failure does not create a record or delete existing photos', async () => {
   const client = fakeClient([existing], { uploadError: new Error('upload failed') });
   await assert.rejects(storage.persistRecord(client, { ...params, existingRecord: existing }), /upload failed/);
-  assert.ok(!client.events.some(([name]) => ['upsert', 'update', 'removePhotos'].includes(name)));
+  assert.ok(!client.events.some(([name]) => ['insert', 'update', 'removePhotos'].includes(name)));
 });
 test('save uploads first, then commits DB, then removes replaced photos', async () => {
   const client = fakeClient([existing]);
@@ -377,30 +553,110 @@ test('save uploads first, then commits DB, then removes replaced photos', async 
 });
 test('retries reuse record and photo IDs, never duplicate records', async () => {
   const client = fakeClient();
-  await storage.persistRecord(client, params);
-  await storage.persistRecord(client, params);
+  const saved = await storage.persistRecord(client, params);
+  assert.deepEqual(await storage.persistRecord(client, params), saved);
   assert.equal(client.rows.size, 1);
-  const uploads = client.events.filter(([name]) => name === 'upload');
-  assert.equal(uploads[0][1], uploads[1][1]);
+  assert.deepEqual(client.events.map(([name]) => name), ['upload', 'insert']);
+});
+test('a resumed new draft cannot overwrite an intervening edit or its pictures', async () => {
+  const client = fakeClient();
+  const saved = await storage.persistRecord(client, params);
+  const changed = { ...saved, updated_at: 'later', data: { ...saved.data, memo: '최근 수정' } };
+  client.rows.set('r', changed);
+  await assert.rejects(storage.persistRecord(client, params), { code: 'RECORD_CONFLICT' });
+  assert.deepEqual(client.events.map(([name]) => name), ['upload', 'insert']);
+  assert.deepEqual(client.rows.get('r'), changed);
 });
 test('DB failure preserves old photos and retries can still use uploads', async () => {
   const client = fakeClient([existing], { writeError: true });
   await assert.rejects(storage.persistRecord(client, { ...params, existingRecord: existing }), /write failed/);
   assert.ok(!client.events.some(([name]) => name === 'removePhotos'));
 });
-test('record deletion precedes storage cleanup; failed DB delete never deletes photos', async () => {
-  const failed = fakeClient([existing], { writeError: true });
-  await assert.rejects(storage.removeRecord(failed, 'u', existing), /write failed/);
+const inTrash = (row = existing) => ({ ...row, category_id: '__trash', data: { record: row } });
+test('trash keeps photos private, preserves the original row and only allows a current revision to restore', async () => {
+  const row = { ...existing, title: '쇼핑', amount: 15500, rating: 4, occurred_on: '2026-10-03', weather_code: 7,
+    created_at: '2026-10-03T00:00:00Z', income_amount: 0, visibility: 'private' };
+  const client = fakeClient([row]);
+  await assert.rejects(storage.removeRecord(client, 'u', row), /휴지통/);
+  await assert.rejects(storage.moveToTrash(client, 'other', row), /소유자/);
+  const trash = await storage.moveToTrash(client, 'u', { ...row, photoUrl: 'signed', data: { photos: [
+    { ...row.data.photos[0], signedUrl: 'secret', previewUrl: 'blob:temp' },
+  ] } });
+  assert.deepEqual(client.events.map(([name]) => name), ['update']);
+  assert.deepEqual(trash.data.record.data, row.data);
+  assert.equal(trash.category_id, '__trash');
+  assert.equal(trash.amount, 0);
+  assert.equal(trash.title, '');
+  assert.equal(trash.visibility, 'private');
+  assert.doesNotMatch(JSON.stringify(trash), /signed|secret|blob:/);
+  await assert.rejects(storage.moveToTrash(client, 'u', row), { code: 'RECORD_CONFLICT' });
+  await assert.rejects(storage.persistRecord(client, params), { code: 'RECORD_CONFLICT' });
+  await assert.rejects(storage.restoreFromTrash(client, 'other', trash, []), /소유자/);
+  const restored = await storage.restoreFromTrash(client, 'u', trash, []);
+  assert.deepEqual({ ...restored, updated_at: row.updated_at }, row);
+  await assert.rejects(storage.restoreFromTrash(client, 'u', trash, []), { code: 'RECORD_CONFLICT' });
+  await assert.rejects(storage.removeRecord(client, 'u', trash), { code: 'RECORD_CONFLICT' });
+  assert.deepEqual(client.rows.get('r'), restored);
+  assert.ok(!client.events.some(([name]) => name === 'removePhotos'));
+});
+test('trash recovery rejects duplicate grants, imported workouts, overselling and foreign photos', async () => {
+  const client = fakeClient();
+  for (const [category_id, data, reason] of [
+    ['annual_leave', { recordType: 'grant', year: 2026 }, /연차/],
+    ['workout', { importKey: 'duplicate' }, /운동/],
+    ['investment', { symbol: 'A', recordType: 'sell', soldQuantity: 2 }, /보유수량/],
+    ['shopping', { photoPath: 'other/r/sample.png' }, /원본/],
+  ]) {
+    const row = { ...existing, category_id, data };
+    await assert.rejects(storage.restoreFromTrash(client, 'u', inTrash(row), [{ ...row, id: 'another' }]), reason);
+  }
+  assert.deepEqual(client.events, []);
+});
+test('permanent deletion precedes storage cleanup; failed DB delete never deletes photos', async () => {
+  const trashed = inTrash();
+  const failed = fakeClient([trashed], { writeError: true });
+  await assert.rejects(storage.removeRecord(failed, 'u', trashed), /write failed/);
   assert.deepEqual(failed.events.map(([name]) => name), ['delete']);
-  const client = fakeClient([existing]);
-  await storage.removeRecord(client, 'u', existing);
+  assert.deepEqual(failed.rows.get('r'), trashed);
+  const client = fakeClient([trashed]);
+  await storage.removeRecord(client, 'u', trashed);
   assert.deepEqual(client.events.map(([name]) => name), ['delete', 'removePhotos']);
+  assert.equal(client.rows.size, 0);
+  assert.deepEqual(client.events[1][1], ['u/r/old.jpg']);
+});
+test('delete cleans only the returned row’s own files, including legacy photos, without a client-side fallback', async () => {
+  const dbRecord = { ...existing, data: { photoPath: 'u/r/legacy.jpg', photos: [
+    { path: 'u/r/legacy.jpg' }, { path: 'u/r/db.jpg' }, null, { path: 'u/another/keep.jpg' }, { path: 'other/r/keep.jpg' },
+  ] } };
+  const client = fakeClient([inTrash(dbRecord)]);
+  await storage.removeRecord(client, 'u', inTrash());
+  assert.deepEqual(client.events[1], ['removePhotos', ['u/r/legacy.jpg', 'u/r/db.jpg']]);
+  const noPhotos = fakeClient([inTrash({ ...existing, data: {} })]);
+  await storage.removeRecord(noPhotos, 'u', inTrash());
+  assert.deepEqual(noPhotos.events.map(([name]) => name), ['delete']);
+});
+test('delete requires the displayed account and revision before touching DB or storage', async () => {
+  const client = fakeClient([existing]);
   await assert.rejects(storage.removeRecord(client, 'other', existing), /소유자/);
+  await assert.rejects(storage.removeRecord(client, 'u', { ...existing, updated_at: null }), { code: 'RECORD_CONFLICT' });
+  await assert.rejects(storage.persistRecord(client, { ...params, existingRecord: { ...existing, updated_at: '' } }), { code: 'RECORD_CONFLICT' });
+  assert.deepEqual(client.events, []);
+  assert.deepEqual(client.rows.get('r'), existing);
+});
+test('one conditional delete protects changed, already deleted and other users’ rows and photos', async () => {
+  const changed = { ...existing, updated_at: 'newer', data: { photos: [{ path: 'u/r/new.jpg' }] } };
+  for (const rows of [[inTrash(changed)], [], [inTrash({ ...existing, user_id: 'other' })], [inTrash({ ...existing, id: 'other' })], [existing]]) {
+    const client = fakeClient(rows);
+    await assert.rejects(storage.removeRecord(client, 'u', inTrash()), { code: 'RECORD_CONFLICT', message: /다시 불러/ });
+    assert.deepEqual([...client.rows.values()], rows);
+    assert.deepEqual(client.events, [['delete', undefined, [['id', 'r'], ['user_id', 'u'], ['updated_at', 'old'], ['category_id', '__trash']]]]);
+  }
 });
 test('stale record edits fail rather than overwrite a newer revision', async () => {
   const client = fakeClient([{ ...existing, updated_at: 'newer' }]);
-  await assert.rejects(storage.persistRecord(client, { ...params, existingRecord: existing }), /다른 화면/);
+  await assert.rejects(storage.persistRecord(client, { ...params, existingRecord: existing }), { code: 'RECORD_CONFLICT', message: /다른 화면/ });
   assert.equal(client.rows.get('r').updated_at, 'newer');
+  assert.ok(!client.events.some(([name]) => name === 'removePhotos'));
 });
 
 test('security migration explicitly closes raw cross-user reads and direct friend acceptance', async () => {

@@ -1,6 +1,6 @@
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { workoutDuration, workoutPace } from './workoutSummary';
-import { calcInvestment, calcKpass, calcSoldInvestment, formatMoney, formatPeriod, getInvestmentRecordType, getKpassRecordDate, getRecordTitle, getSalaryNet, toNumber } from './recordUtils';
+import { calcInvestment, calcKpass, calcSoldInvestment, diningPayment, formatInvestmentValue, formatMoney, formatPeriod, getInvestmentRecordType, getKpassRecordDate, getRecordTitle, getSalaryNet, isMovieRecord, recordDate, toNumber } from './recordUtils';
 
 export const hasValue = (value) => value !== undefined && value !== null && value !== '';
 export const displayText = (value) => Array.isArray(value) ? value.map(displayText).filter(Boolean).join(', ') : value && typeof value === 'object' ? String(value.name || value.title || '') : hasValue(value) ? String(value) : '';
@@ -47,6 +47,7 @@ export function getDisplayData(record) {
 }
 
 export function getRecordPeriod(record) {
+  if (record.category_id === 'video' && isMovieRecord(record.data)) return formatPeriod({ date: recordDate(record) });
   if (record.category_id === 'kpass') return getKpassRecordDate(record) || '일자 미기록';
   return formatPeriod(record.data || {}) || record.occurred_on || '';
 }
@@ -72,7 +73,13 @@ export function presentRecord(record) {
       detail(data.mediaType, data.detailGenres);
       result.note = data.memo || data.review || '';
       break;
-    case 'dining': case 'workMeal': case 'delivery':
+    case 'dining': {
+      const { diningTotal, personalAmount } = diningPayment(record.data, record.amount);
+      money('내 부담금', personalAmount);
+      detail(`식사 총액 ${formatMoney(diningTotal)}`, data.payRelation, data.withWhom, data.diningType, data.paymentMethod);
+      break;
+    }
+    case 'workMeal': case 'delivery':
       money(id === 'delivery' ? '총 결제금액' : '기록 금액', record.amount);
       detail(data.payRelation, data.withWhom, data.diningType, data.deliveryPlatform);
       if (id === 'delivery' && hasValue(data.deliveryFee)) detail(`배달료 ${formatMoney(data.deliveryFee)}`);
@@ -139,18 +146,25 @@ export function presentRecord(record) {
     case 'culture': money('비용', cost); detail(data.cultureType, data.venue, data.companions); break;
     case 'investment': {
       const type = getInvestmentRecordType(data);
+      const amountText = value => formatInvestmentValue(value, data.market);
+      const priceText = value => formatInvestmentValue(value, data.market, true);
       detail(data.symbol, data.market);
       if (type === 'watch') {
-        money('현재가', data.currentPrice);
+        if (hasValue(data.currentPrice)) primary('현재가', priceText(data.currentPrice));
         if (hasValue(data.priceChangeRate)) metric('전일대비', signed(data.priceChangeRate, (value) => `${toNumber(value).toFixed(2)}%`), toNumber(data.priceChangeRate) >= 0 ? 'expense' : 'income');
         else metric('전일대비', '등락률 대기');
-        if (hasValue(data.priceChange)) metric('등락금액', signed(data.priceChange), toNumber(data.priceChange) >= 0 ? 'expense' : 'income');
-        if (hasValue(data.targetPrice)) detail(`목표 ${formatMoney(data.targetPrice)}`);
+        if (hasValue(data.priceChange)) metric('등락금액', signed(data.priceChange, priceText), toNumber(data.priceChange) >= 0 ? 'expense' : 'income');
+        if (hasValue(data.targetPrice)) detail(`목표 ${priceText(data.targetPrice)}`);
       } else {
         const calc = type === 'sell' ? calcSoldInvestment(data) : calcInvestment(data);
-        money(type === 'sell' ? '매도금액' : '평가금액', type === 'sell' ? calc.sellTotal : calc.currentTotal);
+        if (type === 'buy' && !calc.currentTotal) {
+          primary('매입금액', amountText(calc.buyTotal));
+          detail(withUnit(data.quantity, '주'), '시세 확인 필요');
+          break;
+        }
+        primary(type === 'sell' ? '매도금액' : '평가금액', amountText(type === 'sell' ? calc.sellTotal : calc.currentTotal));
         const tone = calc.profit >= 0 ? 'expense' : 'income';
-        metric(type === 'sell' ? '실현손익' : '평가손익', signed(calc.profit), tone);
+        metric(type === 'sell' ? '실현손익' : '평가손익', signed(calc.profit, amountText), tone);
         metric('수익률', signed(calc.rate, (value) => `${toNumber(value).toFixed(2)}%`), tone);
         detail(withUnit(type === 'sell' ? data.soldQuantity : data.quantity, '주'));
       }

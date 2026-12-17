@@ -1,4 +1,5 @@
 import { CATEGORY_MAP, DEFAULT_FINANCE_MODES } from '../data/categoryDefinitions';
+import { travelCosts } from './travelCosts';
 
 export function todayIso(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -14,20 +15,47 @@ export function toNumber(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
+function lineItemQuantity(value) {
+  return value === '' || value == null ? 1 : toNumber(value);
+}
+
 export function calcLineItemAmount(item = {}) {
   if (item.pricingMode === 'amount') return toNumber(item.amount ?? item.price);
-  const quantity = item.quantity === '' || item.quantity === null || item.quantity === undefined ? 1 : toNumber(item.quantity);
+  const quantity = lineItemQuantity(item.quantity);
   const unitPrice = toNumber(item.unitPrice);
   const discountAmount = toNumber(item.discountAmount);
-  if (item.pricingMode === 'unit' || (item.unitPrice !== '' && item.unitPrice !== null && item.unitPrice !== undefined)) return Math.max(0, (unitPrice * quantity) - discountAmount);
+  if (item.pricingMode === 'unit' || (item.unitPrice !== '' && item.unitPrice !== null && item.unitPrice !== undefined)) {
+    const gross = unitPrice * quantity;
+    const paid = Math.max(0, gross - discountAmount);
+    // Reconstructed unit prices (e.g. 900 / 7) can leave a fractional residue.
+    return Math.abs(paid - Math.round(paid)) <= Number.EPSILON * Math.max(1, gross) ? Math.round(paid) : paid;
+  }
   return toNumber(item.amount ?? item.price);
 }
 
 export function normalizeLineItem(item = {}, quantityMode = false) {
   if (!quantityMode) return { ...item, pricingMode: 'amount', unitPrice: null, quantity: null, discountAmount: 0, amount: item.amount ?? item.price ?? '' };
-  const quantity = item.quantity ?? 1;
-  const unitPrice = item.unitPrice ?? ((toNumber(item.amount ?? item.price) + toNumber(item.discountAmount)) / (toNumber(quantity) || 1));
+  const quantity = lineItemQuantity(item.quantity);
+  const unitPrice = item.unitPrice ?? ((toNumber(item.amount ?? item.price) + toNumber(item.discountAmount)) / (quantity || 1));
   return { ...item, pricingMode: 'unit', unitPrice, quantity };
+}
+
+export function deliverySubtotal({ menuItems, deliveryFee }) {
+  // Delivery rows use amounts, even when an old row still carries a unit price.
+  const menu = Array.isArray(menuItems) ? menuItems : [];
+  return menu.reduce((sum, item) => sum + toNumber(item?.amount ?? item?.price ?? item), toNumber(deliveryFee));
+}
+
+export function deliveryPayment(data, savedAmount) {
+  const subtotal = deliverySubtotal(data);
+  const total = data.totalAmount === '' ? savedAmount : data.totalAmount ?? savedAmount;
+  const hasTotal = total != null && total !== '';
+  // Preserve an existing receipt's paid amount when its breakdown doesn't match.
+  // Unmarked drafts with line items keep the old automatic calculation.
+  const legacyOverride = !data.deliveryTotalMode && (savedAmount != null || !data.menuItems?.length)
+    && hasTotal && toNumber(total) !== subtotal;
+  const manual = (data.deliveryTotalMode === 'manual' && hasTotal) || legacyOverride;
+  return { deliveryTotalMode: manual ? 'manual' : 'auto', totalAmount: manual ? toNumber(total) : subtotal };
 }
 
 export function getSalaryNet(data = {}) {
@@ -183,15 +211,36 @@ export function getRecordRating(data = {}) {
   return toNumber(data.rating);
 }
 
+export function isMovieRecord(data = {}) {
+  if (!data) return false;
+  if (data.mediaType) return data.mediaType === '영화' || data.mediaType === 'movie';
+  return (data.title?.mediaType || data.title?.tmdbMediaType || data.tmdbMediaType) === 'movie';
+}
+
+// Older movie rows can have a hidden range left over from another title.
+export function recordDate(record) {
+  const data = record.data || {};
+  if (record.category_id === 'video' && isMovieRecord(data)) {
+    return data.date || record.occurred_on || data.startDate || data.endDate || '';
+  }
+  return record.occurred_on || data.date || '';
+}
+
+export function newestRecordsFirst(a, b) {
+  return `${recordDate(b)}${b.created_at || ''}${b.id || ''}`.localeCompare(`${recordDate(a)}${a.created_at || ''}${a.id || ''}`);
+}
+
 export function deriveRecordColumns(categoryId, formData = {}) {
   const category = CATEGORY_MAP[categoryId];
   const title = getRecordTitle(categoryId, formData);
   const occurredOn = formData.startDate || formData.date || todayIso();
   const amountField = category?.fields.find((field) => field.id === category.amountField);
-  let amount = amountField?.type === 'lineItems'
-    ? (formData[amountField.id] || []).reduce((sum, item) => sum + calcLineItemAmount(normalizeLineItem(item, amountField.quantityMode)), 0)
-    : category?.amountField ? toNumber(formData[category.amountField]) : 0;
-  if (['dining', 'shopping', 'workMeal'].includes(categoryId)) {
+  let amount = 0;
+  if (categoryId === 'dining') amount = diningPayment(formData).personalAmount;
+  else if (amountField?.type === 'lineItems') {
+    amount = (formData[amountField.id] || []).reduce((sum, item) => sum + calcLineItemAmount(normalizeLineItem(item, amountField.quantityMode)), 0);
+  } else if (category?.amountField) amount = toNumber(formData[category.amountField]);
+  if (['shopping', 'workMeal'].includes(categoryId)) {
     const items = formData.menuItems || formData.productItems || formData.items;
     if (Array.isArray(items)) amount = items.reduce((sum, item) => sum + calcLineItemAmount(normalizeLineItem(item, amountField?.quantityMode)), 0);
   }
@@ -203,10 +252,13 @@ export function deriveRecordColumns(categoryId, formData = {}) {
       amount = 0;
     }
   }
+  if (categoryId === 'overseasTravel') amount = travelCosts(formData).krwAmount ?? 0;
+  if (categoryId === 'delivery') amount = deliveryPayment(formData).totalAmount;
   if (categoryId === 'hospital') amount = toNumber(formData.netMedicalCost);
   if (categoryId === 'kpass') amount = calcKpass(formData).netCost;
   if (categoryId === 'annual_leave') amount = 0;
   let occurred_on = occurredOn;
+  if (categoryId === 'video' && isMovieRecord(formData)) occurred_on = formData.date || occurredOn;
   if (categoryId === 'investment' && getInvestmentRecordType(formData) === 'sell') {
     occurred_on = formData.sellDate || occurredOn;
   }
@@ -231,8 +283,8 @@ export function getFinanceMode(categoryId, financeModes = {}) {
 
 export function getRecordFinanceValue(record, financeModes = {}) {
   const mode = getFinanceMode(record.category_id, financeModes);
-  if (mode === 'expense') return { expense: toNumber(record.amount), income: 0 };
-  if (mode === 'income') return { expense: 0, income: toNumber(record.income_amount || record.amount) };
+  if (mode === 'expense') return { expense: recordAmount(record), income: 0 };
+  if (mode === 'income') return { expense: 0, income: toNumber(record.income_amount || recordAmount(record)) };
   return { expense: 0, income: 0 };
 }
 
@@ -242,7 +294,7 @@ export function summarizeMonth(records, financeModes, date = new Date()) {
 
   return records.reduce(
     (summary, record) => {
-      const occurred = new Date(`${record.occurred_on}T00:00:00`);
+      const occurred = new Date(`${recordDate(record)}T00:00:00`);
       if (occurred.getFullYear() !== year || occurred.getMonth() !== month) return summary;
 
       const value = getRecordFinanceValue(record, financeModes);
@@ -290,7 +342,8 @@ export function summarizePeriod(records, financeModes, period = 'month', date = 
   const range = getPeriodRange(period, date);
   return records.reduce(
     (summary, record) => {
-      if (record.occurred_on < range.start || record.occurred_on > range.end) return summary;
+      const day = recordDate(record);
+      if (day < range.start || day > range.end) return summary;
       const value = getRecordFinanceValue(record, financeModes);
       summary.count += 1;
       summary.expense += value.expense;
@@ -305,7 +358,8 @@ export function summarizeCategoryTotals(records, financeModes, period = 'month',
   const range = getPeriodRange(period, date);
   const totals = new Map();
   records.forEach((record) => {
-    if (record.occurred_on < range.start || record.occurred_on > range.end) return;
+    const day = recordDate(record);
+    if (day < range.start || day > range.end) return;
     const value = getRecordFinanceValue(record, financeModes);
     const current = totals.get(record.category_id) || { categoryId: record.category_id, expense: 0, income: 0, count: 0 };
     current.expense += value.expense;
@@ -341,21 +395,40 @@ export function filterRecords(records, filters = {}) {
     .filter((record) => {
       if (query && !flattenSearchText(record).includes(query)) return false;
       if (filters.categoryId && record.category_id !== filters.categoryId) return false;
-      if (filters.dateFrom && record.occurred_on < filters.dateFrom) return false;
-      if (filters.dateTo && record.occurred_on > filters.dateTo) return false;
-      const amount = Math.max(toNumber(record.amount), toNumber(record.income_amount));
+      const day = recordDate(record);
+      if (filters.dateFrom && day < filters.dateFrom) return false;
+      if (filters.dateTo && day > filters.dateTo) return false;
+      const amount = Math.max(recordAmount(record), toNumber(record.income_amount));
       if (minAmount !== null && amount < minAmount) return false;
       if (maxAmount !== null && amount > maxAmount) return false;
       if (minRating && toNumber(record.rating) < minRating) return false;
       return true;
     })
-    .sort((a, b) => `${b.occurred_on}${b.created_at}`.localeCompare(`${a.occurred_on}${a.created_at}`));
+    .sort(newestRecordsFirst);
 }
 
-export function calcDutchPay(data = {}) {
-  const amount = toNumber(data.menuItems) || toNumber(data.amount);
-  const people = Math.max(1, toNumber(data.peopleCount));
-  return Math.round(amount / people);
+export function diningPayment(input, savedAmount) {
+  const data = input || {};
+  const items = Array.isArray(data.menuItems) ? data.menuItems.filter(item => item && typeof item === 'object') : [];
+  // A saved legacy bill can contain only menu names. Draft rows, including a cleared
+  // last row, must instead take precedence over any previous total during editing.
+  const itemTotal = items.reduce((sum, item) => sum + calcLineItemAmount(normalizeLineItem(item, true)), 0);
+  const diningTotal = savedAmount != null
+    ? toNumber(data.diningTotal ?? (itemTotal || data.amount || savedAmount))
+    : items.length ? itemTotal : toNumber(data.diningTotal ?? data.amount);
+  if (data.payRelation === '얻어먹음') return { diningTotal, personalAmount: 0 };
+  if (data.payRelation !== '더치페이') return { diningTotal, personalAmount: diningTotal };
+  const people = toNumber(data.peopleCount);
+  const equalShare = Math.round(diningTotal / (Number.isInteger(people) && people >= 2 ? people : 1));
+  const manual = data.diningShare != null && data.diningShare !== '';
+  return { diningTotal, personalAmount: manual ? toNumber(data.diningShare) : equalShare, equalShare };
+}
+
+// Legacy dining rows stored the whole bill in amount. New rows also retain diningTotal.
+export function recordAmount(record) {
+  return record.category_id === 'dining'
+    ? diningPayment(record.data || {}, record.amount).personalAmount
+    : toNumber(record.amount);
 }
 
 export function getInvestmentRecordType(data = {}) {
@@ -373,8 +446,16 @@ function normalizeInvestmentText(value) {
 
 export function getInvestmentAssetKey(data = {}) {
   const market = normalizeInvestmentText(data.market || 'KR');
-  const identity = normalizeInvestmentText(data.symbol || data.ticker || data.assetName);
+  const identity = normalizeInvestmentText(data.symbol) || normalizeInvestmentText(data.ticker) || normalizeInvestmentText(data.assetName);
   return identity ? `${market}:${identity}` : '';
+}
+
+export function formatInvestmentValue(value, market, unitPrice = false) {
+  const price = toNumber(value);
+  if (normalizeInvestmentText(market) === 'US') {
+    return price.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: unitPrice ? 4 : 2 });
+  }
+  return unitPrice ? `${price.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}원` : formatMoney(price);
 }
 
 export function validateInvestmentLedger(records = [], assetKeys = null) {
@@ -441,7 +522,7 @@ export function buildInvestmentLedger(records = []) {
       const quantity = toNumber(data.quantity);
       const unitPrice = toNumber(data.avgBuyPrice || data.buyPrice);
       current.quantity += quantity;
-      current.costBasis += unitPrice * quantity;
+      current.costBasis += unitPrice > 0 ? unitPrice * quantity : toNumber(data.buyAmount);
       current.buyRecords.push(record);
       transactions.push(record);
     } else if (type === 'sell') {
@@ -453,6 +534,11 @@ export function buildInvestmentLedger(records = []) {
       const matchedCost = averageCost * matchedQuantity;
       current.quantity = Math.max(0, current.quantity - matchedQuantity);
       current.costBasis = Math.max(0, current.costBasis - matchedCost);
+      if (current.quantity < 0.0000001) {
+        current.quantity = 0;
+        current.costBasis = 0;
+        current.currentPrice = 0;
+      }
       current.realizedProfit += (toNumber(data.sellPrice) * soldQuantity) - (averageCost * soldQuantity) - toNumber(data.feeTax);
       current.sellRecords.push(record);
       transactions.push(record);
@@ -484,6 +570,26 @@ export function buildInvestmentLedger(records = []) {
     watchRecords: [...watchRecords].sort((a, b) => `${b.occurred_on}${b.created_at}`.localeCompare(`${a.occurred_on}${a.created_at}`)),
     transactions: [...transactions].sort((a, b) => `${b.occurred_on}${b.created_at}`.localeCompare(`${a.occurred_on}${a.created_at}`)),
   };
+}
+
+// Replay the ledger, including later sales, so a backdated buy previews the same balance as saving it.
+export function previewInvestmentBuy(records, data, editing = null) {
+  const key = getInvestmentAssetKey(data);
+  if (!key || getInvestmentRecordType(data) !== 'buy') return null;
+  const trades = records.filter(row => row.category_id === 'investment' && getInvestmentAssetKey(row.data) === key);
+  const before = buildInvestmentLedger(trades).positions[0];
+  if (toNumber(data.quantity) <= 0 || toNumber(data.avgBuyPrice) <= 0) return { before };
+  const candidate = {
+    id: editing?.id || 'preview', category_id: 'investment', data,
+    occurred_on: data.date, created_at: editing?.created_at || new Date().toISOString(),
+  };
+  const next = [...trades.filter(row => !editing || row.id !== editing.id), candidate];
+  try {
+    validateInvestmentLedger(next);
+  } catch (error) {
+    return { before, error: error.message };
+  }
+  return { before, after: buildInvestmentLedger(next).positions[0] };
 }
 
 export function calcInvestment(data = {}) {

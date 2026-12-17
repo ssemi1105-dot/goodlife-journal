@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { normalizeReceipt } from './receipt.mjs';
 
 const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY');
 
@@ -6,33 +7,6 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-type ReceiptItem = {
-  name: string;
-  unitPrice: number;
-  quantity: number;
-  originalAmount: number;
-  discountAmount: number;
-  finalAmount: number;
-};
-
-type ReceiptGroup = {
-  label: string;
-  date: string;
-  items: ReceiptItem[];
-  subtotal: number;
-};
-
-type ReceiptResult = {
-  store: string;
-  storeType: string;
-  date: string;
-  groups: ReceiptGroup[];
-  totalAmount: number;
-  discountAmount: number;
-  paymentMethod: string;
-  notes: string[];
 };
 
 function buildPrompt() {
@@ -75,76 +49,12 @@ function buildPrompt() {
 - 코스트코 영수증의 IRC, CPN, 쿠폰, 할인 라인은 직전 상품의 discountAmount로 합산한다.
 - 할인 라인을 별도 상품으로 만들지 않는다.
 - 쿠팡/네이버처럼 주문일이 여러 개면 groups를 날짜별로 나눈다.
-- 같은 상품이 실제로 여러 줄이면 각각 유지하되, 같은 줄이 OCR 중복으로 반복된 것 같으면 1개만 남긴다.
+- 같은 상품이 실제로 여러 줄이면 상품명, 단가, 수량, 할인액이 모두 같아도 각 줄을 그대로 유지한다.
+- 여러 캡처에서 같은 주문의 같은 줄이 겹친 것이 확실할 때만 그 줄을 한 번만 기록한다.
+- 전액 할인 상품의 finalAmount는 0이다. 금액을 알 수 없는 항목의 금액 필드는 null로 둔다.
 - 매장명, 날짜, 결제수단을 확신할 수 없으면 빈 문자열로 둔다.
 - JSON 외 설명 문장은 절대 쓰지 않는다.
 `;
-}
-
-function asNumber(value: unknown) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') {
-    const parsed = Number(value.replace(/[^\d.-]/g, ''));
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
-}
-
-function normalizeItem(item: Partial<ReceiptItem>): ReceiptItem {
-  const quantity = Math.max(1, asNumber(item.quantity) || 1);
-  const unitPrice = asNumber(item.unitPrice);
-  const originalAmount = asNumber(item.originalAmount) || unitPrice * quantity;
-  const discountAmount = Math.max(0, asNumber(item.discountAmount));
-  const finalAmount = Math.max(0, asNumber(item.finalAmount) || originalAmount - discountAmount);
-  return {
-    name: String(item.name || '').trim(),
-    unitPrice,
-    quantity,
-    originalAmount,
-    discountAmount,
-    finalAmount,
-  };
-}
-
-function dedupeItems(items: ReceiptItem[]) {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    const key = `${item.name}|${item.unitPrice}|${item.quantity}|${item.discountAmount}|${item.finalAmount}`;
-    if (!item.name || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function postProcess(parsed: Partial<ReceiptResult>): ReceiptResult {
-  const groups = Array.isArray(parsed.groups) ? parsed.groups : [];
-  const normalizedGroups = groups.map((group) => {
-    const items = dedupeItems((Array.isArray(group.items) ? group.items : []).map(normalizeItem));
-    const subtotal = items.reduce((sum, item) => sum + item.finalAmount, 0);
-    return {
-      label: String(group.label || '영수증').trim(),
-      date: String(group.date || '').trim(),
-      items,
-      subtotal,
-    };
-  }).filter((group) => group.items.length > 0);
-
-  const totalAmount = normalizedGroups.reduce((sum, group) => sum + group.subtotal, 0);
-  const discountAmount = normalizedGroups.reduce(
-    (sum, group) => sum + group.items.reduce((itemSum, item) => itemSum + item.discountAmount, 0),
-    0,
-  );
-
-  return {
-    store: String(parsed.store || '').trim(),
-    storeType: String(parsed.storeType || 'other').trim(),
-    date: String(parsed.date || normalizedGroups[0]?.date || '').trim(),
-    groups: normalizedGroups,
-    totalAmount,
-    discountAmount,
-    paymentMethod: String(parsed.paymentMethod || '').trim(),
-    notes: Array.isArray(parsed.notes) ? parsed.notes.map((note) => String(note)) : [],
-  };
 }
 
 serve(async (req) => {
@@ -207,7 +117,7 @@ serve(async (req) => {
     const jsonText = text.match(/\{[\s\S]*\}/)?.[0] || '{}';
     const parsed = JSON.parse(jsonText);
 
-    return new Response(JSON.stringify(postProcess(parsed)), {
+    return new Response(JSON.stringify(normalizeReceipt(parsed)), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {

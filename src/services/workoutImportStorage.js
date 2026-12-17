@@ -1,5 +1,6 @@
 import { cleanWorkoutData, workoutRecordId } from '../utils/workoutSummary';
 import { cleanWorkoutChart } from '../utils/workoutChartData';
+import { isTrashed } from './recordStorage';
 
 export async function persistWorkoutImport(client, userId, summary) {
   if (!userId) throw new Error('로그인 후 다시 시도해주세요.');
@@ -9,6 +10,7 @@ export async function persistWorkoutImport(client, userId, summary) {
   async function findExisting() {
     const result = await client.from('records').select('*').eq('id', id).eq('user_id', userId).maybeSingle();
     if (result.error) throw result.error;
+    if (result.data && isTrashed(result.data)) throw new Error('휴지통에 있는 운동입니다. 설정의 내 데이터에서 복구해주세요.');
     if (result.data && (result.data.user_id !== userId || result.data.category_id !== 'workout' || result.data.data?.importKey !== data.importKey)) throw new Error('기존 운동 기록을 확인하지 못했습니다.');
     return result.data;
   }

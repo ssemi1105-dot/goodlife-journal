@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { calcLineItemAmount, formatMoney, normalizeLineItem } from '../../utils/recordUtils';
+import { formatLocalAmount } from '../../utils/travelCosts';
 import StarRating from './StarRating';
 
 function makeClientId(prefix, index) {
@@ -43,6 +44,24 @@ function normalizeItems(field, value) {
 function LineItemRow({ field, item, onDraft, onRemove, onRating }) {
   const rowAmount = calcLineItemAmount(item);
 
+  function numberField(key, label, enterKeyHint) {
+    return (
+      <label className={`line-item-${key}`}>
+        <span>{label}</span>
+        <input
+          type="number"
+          inputMode={key === 'unitPrice' ? 'decimal' : 'numeric'}
+          step={key === 'unitPrice' ? 'any' : undefined}
+          enterKeyHint={enterKeyHint}
+          defaultValue={item[key] ?? ''}
+          onChange={event => onDraft(item._clientId, key, event.currentTarget.value)}
+          autoComplete="off"
+          placeholder={label}
+        />
+      </label>
+    );
+  }
+
   return (
     <div className={field.itemRating ? 'line-item-row has-rating' : 'line-item-row'}>
       <div className={field.quantityMode ? `line-item-main quantity-line-item${field.discountMode ? ' has-discount' : ''}` : 'line-item-main'}>
@@ -60,51 +79,27 @@ function LineItemRow({ field, item, onDraft, onRemove, onRating }) {
 
         {field.quantityMode ? (
           <>
-            <input
-              type="number"
-              inputMode="numeric"
-              enterKeyHint="next"
-              defaultValue={item.unitPrice || ''}
-              onChange={(event) => onDraft(item._clientId, 'unitPrice', event.currentTarget.value)}
-              autoComplete="off"
-              placeholder={field.unitPriceLabel || '단가'}
-            />
-            <input
-              type="number"
-              inputMode="numeric"
-              enterKeyHint="done"
-              defaultValue={item.quantity ?? '1'}
-              onChange={(event) => onDraft(item._clientId, 'quantity', event.currentTarget.value)}
-              autoComplete="off"
-              placeholder={field.quantityLabel || '수량'}
-            />
-            {field.discountMode && (
-              <input
-                type="number"
-                inputMode="numeric"
-                enterKeyHint="next"
-                defaultValue={item.discountAmount || ''}
-                onChange={(event) => onDraft(item._clientId, 'discountAmount', event.currentTarget.value)}
-                autoComplete="off"
-                placeholder={field.discountLabel || '할인'}
-              />
-            )}
-            <output className="line-item-amount">{rowAmount > 0 ? formatMoney(rowAmount) : '총액'}</output>
+            {numberField('unitPrice', field.unitPriceLabel || '단가', 'next')}
+            {numberField('quantity', field.quantityLabel || '수량', field.discountMode ? 'next' : 'done')}
+            {field.discountMode && numberField('discountAmount', field.discountLabel || '할인', 'done')}
+            <output className="line-item-amount">{item.unitPrice !== '' ? formatMoney(rowAmount) : '총액'}</output>
           </>
         ) : (
           <input
             type="number"
-            inputMode="numeric"
+            inputMode={field.id === 'localExpenses' ? 'decimal' : 'numeric'}
+            step={field.id === 'localExpenses' ? 'any' : undefined}
             enterKeyHint="done"
-            defaultValue={item.amount || ''}
+            defaultValue={item.amount ?? ''}
             onChange={(event) => onDraft(item._clientId, 'amount', event.currentTarget.value)}
             autoComplete="off"
             placeholder={field.amountLabel || '금액'}
           />
         )}
 
-        <button type="button" className="icon-button small-icon" onClick={() => onRemove(item._clientId)}>×</button>
+        <button type="button" className="icon-button small-icon" aria-label={`${item.name || '항목'} 삭제`} onClick={() => onRemove(item._clientId)}>×</button>
       </div>
+      {field.quantityMode && item.quantity === '' && <small className="muted">수량을 비우면 1개로 계산해요.</small>}
 
       {field.itemRating && (
         <div className="line-item-rating">
@@ -116,7 +111,7 @@ function LineItemRow({ field, item, onDraft, onRemove, onRating }) {
   );
 }
 
-export default function LineItemsInput({ field, value, onChange, onDraftChange }) {
+export default function LineItemsInput({ field, value, onChange, onDraftChange, currency = field.currency }) {
   const [items, setItems] = useState(() => normalizeItems(field, value));
   const itemsRef = useRef(items);
   const total = items.reduce((sum, item) => sum + calcLineItemAmount(item), 0);
@@ -169,9 +164,9 @@ export default function LineItemsInput({ field, value, onChange, onDraftChange }
         {field.addLabel || '항목 추가'}
       </button>
       {total > 0 && (
-        <div className="line-total">
+        <div className={field.id === 'localExpenses' ? 'line-total local-total' : 'line-total'}>
           <span>합계</span>
-          <strong>{formatMoney(total)}</strong>
+          <strong>{field.id === 'localExpenses' ? formatLocalAmount(total, currency) : formatMoney(total)}</strong>
         </div>
       )}
     </div>

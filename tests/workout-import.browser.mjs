@@ -18,7 +18,7 @@ const server = await createServer({
     if (path.endsWith('/src/lib/supabaseClient.js')) return `
       import {fakeDatabase} from '/tests/helpers/tcxFixture.mjs';
       export const supabase=window.workoutDb=fakeDatabase();
-      export const isSupabaseConfigured=true, SUPABASE_URL='', SUPABASE_ANON_KEY='';`;
+      export const isSupabaseConfigured=true, SUPABASE_URL='', SUPABASE_ANON_KEY='', SUPABASE_AUTH_STORAGE_KEY='fixture';`;
   } }],
 });
 await server.listen();
@@ -49,7 +49,8 @@ async function closeMonth() {
 const field = label => page.locator('.record-modal .field').filter({ has: page.locator('span', { hasText: label }) }).locator('input').first();
 try {
   await page.goto(server.resolvedUrls.local[0]);
-  await page.locator('.category-tile').filter({ hasText: '운동기록' }).tap();
+  await page.getByRole('button', { name: '전체 카테고리', exact: true }).tap();
+  await page.getByRole('dialog', { name: '전체 카테고리' }).getByRole('button', { name: /운동기록/ }).tap();
   await page.getByRole('button', { name: 'TCX 가져오기' }).waitFor();
   await select(tcx(activity()));
   await page.getByText('1건 저장 완료', { exact: true }).waitFor();
@@ -162,12 +163,17 @@ try {
   await page.getByRole('button', { name: '삭제', exact: true }).tap();
   await page.locator('.navigation-detail-panel').waitFor({ state: 'detached' });
   assert.equal(await record().count(), 3);
+  const removed = await page.evaluate(() => [...window.workoutDb.rows.values()].filter(row => row.category_id === '__trash'));
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].data.record.category_id, 'workout');
+  assert.ok(removed[0].data.record.data.importKey);
   await closeMonth();
   await page.getByRole('button', { name: '추가', exact: true }).tap();
   await page.locator('.record-modal').waitFor();
   await page.locator('.record-modal').getByLabel('TCX 파일 선택').setInputFiles({ name: 'quick.tcx', mimeType: 'application/xml', buffer: Buffer.from(tcx(activity({ start: '2026-09-28T01:00:00Z' }))) });
   await page.locator('.record-modal').waitFor({ state: 'detached' });
-  assert.equal(await page.evaluate(() => window.workoutDb.rows.size), 4, 'add modal auto-saves and closes on successful TCX import');
+  assert.deepEqual(await page.evaluate(() => [...window.workoutDb.rows.values()].map(row => row.category_id).sort()),
+    ['__trash', 'workout', 'workout', 'workout', 'workout'], 'adding an activity preserves the deleted workout in trash');
   assert.equal(await page.locator('.workout-month-card').count(), 2, 'September import creates a separate month');
   const privateBrowserData = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, history: history.state }));
   assert.ok(!/Trackpoint|Latitude|Longitude|rawXml|<Activity/.test(privateBrowserData));
