@@ -7,6 +7,7 @@ import DataExportPanel from './DataExportPanel';
 import RecoveryPanel from './RecoveryPanel';
 import AuthDiagnosticsActions from './AuthDiagnosticsActions';
 import GoogleCalendarConnection from './GoogleCalendarConnection';
+import MuseTokens from './MuseTokens';
 import { calendarResult } from '../services/googleCalendar';
 import ShareSettingsPanel from './ShareSettingsPanel';
 import CompactToggle from './ui/CompactToggle';
@@ -368,13 +369,14 @@ export default function SettingsScreen({
         sectionId="integrations"
         eyebrow="Integrations"
         title="알림/연동"
-        summary="구글 캘린더"
+        summary="캘린더 · Muse"
         open={Boolean(openSections.integrations)}
         onToggle={toggleSettingsSection}
         className="integration-panel"
       >
         {calendarSync && <GoogleCalendarConnection key={userId} result={linkResult} onDismissResult={onDismissCalendarResult}
           calendarSync={calendarSync} focusCalendar={focusCalendar} />}
+        {userId && <MuseTokens key={'muse-' + userId} userId={userId} />}
         <fieldset className="reminder-settings" disabled={settingsBlocked}>
         <p className="muted">지정한 날짜가 없는 달에는 그달 마지막 날에 알려드려요.</p>
         <div className="settings-row reminder-setting-row">

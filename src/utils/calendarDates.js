@@ -1,9 +1,9 @@
-import { CATEGORY_MAP } from '../data/categoryDefinitions';
-import { monthLength, validDate } from './isoDate';
+import { CATEGORY_MAP } from '../data/categoryDefinitions.js';
+import { monthLength, validDate } from './isoDate.js';
 import {
   getInvestmentRecordType, getKpassRecordDate,
   isMovieRecord, recordDate,
-} from './recordUtils';
+} from './recordUtils.js';
 
 const periods = {
   video: 'watchPeriod',

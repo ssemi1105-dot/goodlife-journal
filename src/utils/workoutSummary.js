@@ -1,4 +1,4 @@
-import { cleanWorkoutChart } from './workoutChartData';
+import { cleanWorkoutChart } from './workoutChartData.js';
 
 export const WORKOUT_TYPES = ['걷기', '달리기', '자전거', '수영', '등산', '기타'];
 export const WORKOUT_TIME_ZONE = 'Asia/Seoul';

@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": "/api/muse" },
+    { "source": "/api/tokens", "destination": "/api/muse" }
+  ]
+}

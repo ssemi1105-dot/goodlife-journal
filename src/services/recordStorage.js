@@ -1,8 +1,8 @@
-import { CATEGORY_MAP } from '../data/categoryDefinitions';
-import { cleanWorkoutData } from '../utils/workoutSummary';
-import { calcLineItemAmount, deliveryPayment, deriveRecordColumns, diningPayment, getInvestmentAssetKey, getMeetingName, getSalaryNet, isMovieRecord, newestRecordsFirst, normalizeLineItem, recordDate, todayIso, toNumber, validateInvestmentLedger } from '../utils/recordUtils';
-import { travelPayment } from '../utils/travelCosts';
-import { EVENT_CATEGORY, cleanEvent, isPersonalEvent } from '../utils/personalEvents';
+import { CATEGORY_MAP } from '../data/categoryDefinitions.js';
+import { cleanWorkoutData } from '../utils/workoutSummary.js';
+import { calcLineItemAmount, deliveryPayment, deriveRecordColumns, diningPayment, getInvestmentAssetKey, getMeetingName, getSalaryNet, isMovieRecord, newestRecordsFirst, normalizeLineItem, recordDate, todayIso, toNumber, validateInvestmentLedger } from '../utils/recordUtils.js';
+import { travelPayment } from '../utils/travelCosts.js';
+import { EVENT_CATEGORY, cleanEvent, isPersonalEvent } from '../utils/personalEvents.js';
 
 const uploadIds = new WeakMap();
 export const TRASH_CATEGORY = '__trash';

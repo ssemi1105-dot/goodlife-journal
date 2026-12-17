@@ -1,4 +1,4 @@
-import { WORKOUT_TYPES } from '../utils/workoutSummary';
+import { WORKOUT_TYPES } from '../utils/workoutSummary.js';
 
 export const FINANCE_MODES = {
   expense: '지출 포함',

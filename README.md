@@ -8,6 +8,7 @@
 - 26개 카테고리와 카테고리별 입력 폼
 - 생활 기록과 개인 일정을 함께 보는 캘린더
 - [Google 전용 캘린더](docs/GOOGLE_CALENDAR_SETUP.md)에 개인 일정을 양방향으로 동기화하고, 날짜가 있는 생활 기록을 표시합니다. 사용자별로 설정에서 시작하거나 일시 정지할 수 있습니다.
+- [Muse 개인 API](docs/MUSE_API.md)로 본인의 생활 기록을 검색하고 통계를 보거나 기록을 작성·수정합니다. **설정 → 알림/연동 → Muse API 토큰 → 관리**에서 권한과 만료일을 정하고 토큰을 폐기할 수 있습니다.
 - 지출/수입 집계, 검색과 필터, 카테고리 표시 및 집계 설정
 - 0.5점 단위 별점, 사진 압축 업로드와 비공개 Storage
 - TMDB 작품 검색, 한국투자 현재가 조회, 쇼핑 영수증 OCR
@@ -45,6 +46,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 - `kis-proxy`: 한국투자 종목 검색 및 현재가 조회
 - `receipt-ocr`: 쇼핑 영수증 OCR
 - `admin-list-users`: 관리자 회원 목록
+- `muse-api`는 개인 토큰을 검증하고 본인 기록만 처리합니다. [환경 설정과 배포 순서](docs/MUSE_API.md#배포와-복구)를 확인하세요.
 - `friend-actions`: 친구 요청과 수락/거절
 - `shared-video-reactions`: 친구의 영상시청 반응 조회
 - `google-calendar-connect`는 Google 계정 연결, 재승인, 해제와 일정 동기화를 처리합니다. [연결과 동기화용 SQL](docs/GOOGLE_CALENDAR_SETUP.md)을 순서대로 적용한 후 이 함수를 별도로 배포합니다.

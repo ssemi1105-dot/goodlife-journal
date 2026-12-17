@@ -6,7 +6,7 @@ import CompactToggle from './ui/CompactToggle';
 import TutorUsageSummary, { TutorUsageNote, totalTutorUsage } from './TutorUsageSummary';
 
 function describeAdminError(status, payload, error) {
-  const serverMessage = payload?.error || error?.message || '';
+  const serverMessage = String(payload?.error || error?.message || '');
 
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     return 'Supabase 연결 정보가 없습니다. VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 확인하세요.';
@@ -15,11 +15,11 @@ function describeAdminError(status, payload, error) {
   if (status === 403) return '관리자 권한이 없습니다. profiles.role이 owner 또는 admin인지 확인해 주세요.';
   if (status === 404) return 'admin-list-users Edge Function이 아직 배포되지 않았습니다.';
   if (status >= 500 && serverMessage.toLowerCase().includes('configured')) {
-    return '서버 설정이 누락되었습니다. Edge Function secrets에 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY가 필요합니다.';
+    return '회원관리 서버의 연결 설정을 확인해주세요.';
   }
-  if (status >= 500) return `회원관리 서버 오류입니다. ${serverMessage || 'Edge Function 로그를 확인해 주세요.'}`;
+  if (status >= 500) return '회원관리 서버 오류입니다. 잠시 후 다시 시도해주세요.';
   if (status === 0) return 'Edge Function에 연결하지 못했습니다. 배포 상태, CORS, 네트워크 연결을 확인해 주세요.';
-  return serverMessage || '회원 목록을 불러오지 못했습니다.';
+  return '회원 목록을 불러오지 못했습니다.';
 }
 
 async function fetchAdminUsers(signal) {

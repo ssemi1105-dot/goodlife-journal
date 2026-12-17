@@ -1,6 +1,6 @@
-import { CATEGORY_MAP, DEFAULT_FINANCE_MODES } from '../data/categoryDefinitions';
-import { validDate } from './isoDate';
-import { travelCosts } from './travelCosts';
+import { CATEGORY_MAP, DEFAULT_FINANCE_MODES } from '../data/categoryDefinitions.js';
+import { validDate } from './isoDate.js';
+import { travelCosts } from './travelCosts.js';
 
 export function todayIso(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

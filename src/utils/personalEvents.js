@@ -1,4 +1,4 @@
-import { isoDay, monthLength, validDate } from './calendarDates';
+import { isoDay, monthLength, validDate } from './calendarDates.js';
 
 // A private schedule uses the same revision, backup and recovery path as a
 // journal row. Keep it outside CATEGORIES so it never becomes a transaction.

@@ -1,0 +1,129 @@
+.muse-tokens,
+.muse-tokens .muse-stack,
+.muse-tokens .muse-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.muse-tokens {
+  padding-bottom: 8px;
+  color: #4e5968;
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.muse-tokens p { margin: 0; }
+.muse-tokens strong, .muse-tokens legend { color: var(--text); font-size: 15px; font-weight: 700; }
+.muse-tokens small { display: block; font-size: 12px; color: #586477; }
+.muse-tokens [role=alert] { color: #a92a3e; }
+.muse-tokens button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  color: #4e5968;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 650;
+  background: var(--surface-pressed);
+  box-shadow: none;
+}
+.muse-tokens button:disabled { opacity: .55; }
+.muse-tokens .muse-toggle { justify-content: flex-start; padding: 0; gap: 7px; background: transparent; }
+.muse-toggle > svg:first-child { color: var(--accent); }
+.muse-toggle strong { font-size: 16px; }
+.muse-toggle span { margin-left: auto; font-size: 13px; }
+.muse-tokens .muse-primary { color: white; background: var(--accent-strong); }
+.muse-tokens .muse-danger { color: #b33243; background: #ffeff1; }
+.muse-tokens .muse-refresh { color: var(--accent-strong); font-size: 13px; padding: 4px; background: transparent; }
+.muse-tokens .muse-actions, .muse-tokens .muse-scopes { display: flex; flex-wrap: wrap; gap: 8px; }
+.muse-actions button { flex: 1 1 90px; }
+.muse-tokens .muse-field { gap: 6px; color: var(--text); font-weight: 650; }
+.muse-tokens .muse-field input {
+  min-width: 0;
+  min-height: 46px;
+  width: 100%;
+  border-radius: 12px;
+  font-size: 16px;
+  padding: 8px 12px;
+}
+.muse-tokens input:disabled { background: var(--surface-pressed); }
+.muse-tokens fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.muse-tokens legend { padding: 0; font-size: 14px; }
+.muse-tokens .muse-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.muse-scopes { margin-block: 6px; }
+.muse-scopes label { justify-content: center; flex: 1 1 92px; border-radius: 12px; background: var(--surface-pressed); }
+.muse-scopes label:has(:checked) { color: var(--accent-strong); background: var(--accent-soft); }
+.muse-tokens .muse-check input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent-strong);
+}
+.muse-tokens code {
+  font-size: 13px;
+  letter-spacing: 0;
+  user-select: all;
+  -webkit-user-select: all;
+  word-break: break-all;
+}
+.muse-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--app-bg);
+}
+.muse-copy code { padding: 2px; color: var(--text); }
+.muse-copy button { color: var(--accent-strong); background: var(--surface); }
+.muse-tokens .muse-secret {
+  padding: 14px;
+  background: var(--accent-soft);
+  border-radius: 15px;
+  scroll-margin-block: 18px 96px;
+}
+.muse-secret .muse-copy { background: var(--surface); }
+.muse-secret .muse-copy button { background: var(--accent-soft); }
+.muse-secret strong { color: var(--accent-strong); }
+.muse-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 12px;
+  border-radius: 15px;
+  background: var(--surface-pressed);
+  list-style: none;
+}
+.muse-row-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.muse-row-heading span {
+  flex: none;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 8px;
+  background: var(--border);
+  border-radius: 12px;
+}
+.muse-row-heading .muse-active { color: #04705f; background: #d9f5eb; }
+.muse-row > button, .muse-row .muse-confirm { margin-top: 6px; }
+.muse-confirm button:not(.muse-danger) { background: white; }
