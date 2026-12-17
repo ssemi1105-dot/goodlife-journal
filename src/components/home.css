@@ -1,0 +1,201 @@
+.journal-ui .home-dashboard.journal-home {
+  --home-pad: clamp(15px, 5vw, 21px);
+  letter-spacing: -.025em;
+  padding-top: 12px;
+}
+.journal-ui .home-dashboard.journal-home .topbar {
+  margin: 0 0 12px 5px;
+  gap: 8px;
+}
+.journal-ui .home-dashboard.journal-home .topbar h1 {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+.home-dashboard .topbar h1 svg { flex: none; }
+.journal-ui .home-dashboard .topbar h1 { flex: 1; }
+.journal-ui .home-dashboard .upcoming-button {
+  position: relative; display: grid; place-items: center; width: 42px; height: 44px;
+  background: transparent; border: 0; color: var(--text); margin-left: -6px; flex: none; padding: 0;
+}
+.home-dashboard .upcoming-button i {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent-light);
+  position: absolute; right: 8px; top: 9px; box-shadow: 0 0 0 2px var(--app-bg);
+}
+.home-dashboard .topbar small {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -.025em;
+  margin: 4px 0 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.journal-ui .home-dashboard.journal-home .search-icon-button { color: var(--text); }
+.journal-ui .home-dashboard.journal-home .search-icon-button.is-active { color: var(--accent); background: var(--accent-soft); }
+
+.home-dashboard .home-summary {
+  position: relative;
+  padding: 14px var(--home-pad) 18px;
+  container-type: inline-size;
+}
+.home-dashboard .home-summary header { justify-content: flex-start; gap: 9px; }
+.home-dashboard .home-summary header h2 { font-size: 15px; font-weight: 600; }
+.home-dashboard .home-summary .journal-period { padding: 6px 11px; font-size: 13px; color: var(--text); }
+.home-dashboard .home-summary .journal-period svg { color: var(--text-muted); }
+.home-dashboard .home-summary footer { border: 0; }
+.home-dashboard .home-summary .home-details {
+  display: block;
+  width: 100%;
+  padding: 5px 0 0;
+  text-align: left;
+  color: var(--text);
+}
+.home-summary .home-illustration {
+  position: absolute;
+  width: 30%;
+  max-width: 111px;
+  top: 6px;
+  right: 3%;
+}
+.home-summary .home-headline {
+  display: flex;
+  align-items: center;
+  width: 73%;
+  font-weight: 800;
+  letter-spacing: -.055em;
+  font-size: clamp(21px, 8.1cqw, 29px);
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.home-headline.long-total { font-size: clamp(15px, 6cqw, 25px); }
+.home-headline em { color: var(--accent); font-style: normal; }
+.home-headline svg { flex: none; margin-left: 3px; color: var(--text-muted); }
+.journal-ui .home-summary .journal-finance-values {
+  border-top: 1px solid var(--line);
+  padding: 14px 0 0;
+  margin-top: 19px;
+}
+.home-summary .journal-finance-values small { margin-bottom: 2px; font-size: 13px; }
+.home-summary .journal-finance-values strong {
+  color: var(--text);
+  font-size: clamp(15px, 5.4cqw, 18px);
+  letter-spacing: -.035em;
+  font-weight: 700;
+}
+.home-dashboard dialog.finance-summary-modal {
+  position: fixed;
+  inset: 0;
+  width: min(480px, calc(100vw - 26px));
+  max-height: 82dvh;
+  padding: 18px;
+  color: var(--text);
+  border: 0;
+  border-radius: 24px;
+  overscroll-behavior: contain;
+}
+.home-dashboard .finance-summary-modal::backdrop { background: rgb(12 22 38 / 38%); }
+.home-dashboard .finance-summary-modal .modal-header { margin: 0; padding: 0; }
+.home-dashboard .finance-summary-modal .icon-button { border: 0; color: var(--text-muted); }
+.home-dashboard .finance-modal-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  margin: 3px 0 14px;
+  padding: 0;
+}
+.home-dashboard .finance-modal-total :is(strong,span) { font-size: 13px; }
+.home-dashboard .finance-modal-grid button {
+  border: 0;
+  min-width: 0;
+  background: var(--surface-pressed);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.home-dashboard .finance-modal-grid strong { font-size: 16px; overflow-wrap: anywhere; color: var(--text); }
+.home-dashboard .finance-modal-grid button[aria-pressed="true"] { background: var(--accent-soft); }
+.home-dashboard .finance-modal-grid button[aria-pressed="true"] :is(strong,span) { color: var(--accent-strong); }
+.home-dashboard .finance-breakdown { margin-top: 20px; }
+.home-dashboard .finance-breakdown h3 { font-size: 16px; }
+.home-dashboard .finance-breakdown > div { align-items: center; border: 0; padding-block: 5px; font-size: 14px; }
+.home-dashboard .finance-breakdown strong { text-align: right; overflow-wrap: anywhere; color: var(--text); }
+.home-breakdown-category { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.home-breakdown-category .journal-category-icon { width: 32px; height: 32px; }
+
+.journal-ui .home-dashboard.journal-home .section-block { padding: 13px var(--home-pad) 17px; }
+.journal-ui .home-dashboard.journal-home .section-title { margin: 0 0 4px; min-height: 36px; }
+.journal-ui .home-dashboard.journal-home .section-title h2 { font-size: 19px; font-weight: 700; letter-spacing: -.04em; }
+.home-dashboard .section-title h2 span { color: var(--accent); }
+.home-dashboard .section-title .journal-text-button { font-size: 13px; font-weight: 500; }
+.home-dashboard .journal-favorites-grid { margin: 10px -7px 0; gap: 18px 4px; }
+.home-dashboard .journal-favorite-button { color: var(--text); gap: 6px; }
+.home-dashboard .journal-favorite-button strong { font-size: 13px; line-height: 1.4; letter-spacing: -.035em; }
+.home-dashboard .journal-favorite-button .journal-category-icon { width: 48px; height: 48px; }
+.home-dashboard .journal-add-record {
+  width: 100%;
+  margin: 9px 0 11px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 13px;
+}
+.journal-ui .home-dashboard .journal-frequent-link { color: var(--text); }
+.home-dashboard .journal-frequent-link svg:first-child { color: var(--accent); }
+.home-dashboard .journal-frequent-link svg:last-child { color: var(--text-muted); }
+
+/* These preview rows are also used for a selected calendar day. */
+.journal-ui .record-list .record-card.journal-home-record + .journal-home-record { border-top: 0; }
+.journal-home-record .journal-recent-row { min-height: 63px; gap: 12px; padding: 7px 0; }
+.journal-home-record .journal-recent-copy > strong {
+  margin: 0 0 3px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.journal-home-record .journal-recent-copy small { font-size: 13px; line-height: 1.45; font-weight: 500; }
+.journal-home-record .journal-recent-end { gap: 0; }
+.journal-home-record .journal-recent-end > strong { font-weight: 650; line-height: 1.4; }
+.journal-home-record .journal-recent-end > .home-activity { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.journal-home-record .journal-recent-end > .income { color: var(--income); }
+.journal-ui .journal-home-record .journal-recent-end .record-menu-trigger { width: 40px; height: 30px; justify-content: flex-end; text-align: right; color: var(--text-muted); }
+
+@media (max-width: 360px) {
+  .journal-ui .home-dashboard.journal-home .topbar { gap: 2px; margin-left: 1px; }
+  .journal-ui .home-dashboard .upcoming-button { margin-left: 0; }
+  .home-dashboard .topbar h1 svg { width: 26px; }
+  .journal-ui .home-dashboard.journal-home .topbar h1 { font-size: 22px; }
+  .home-dashboard .topbar small { font-size: 12px; margin-left: 1px; }
+  .home-dashboard .journal-favorite-button strong { font-size: 12px; }
+  .home-dashboard .journal-favorite-button .journal-category-icon { width: 42px; height: 42px; }
+  .journal-home-record .journal-recent-row { gap: 9px; }
+  .journal-home-record .journal-recent-copy > strong { font-size: 15px; }
+  .journal-home-record .journal-recent-copy small { font-size: 12px; }
+}
+@media (max-width: 460px) {
+  .home-dashboard :is(.journal-finance-values, .finance-modal-grid).long-total {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .home-dashboard .journal-finance-values.long-total > span,
+  .home-dashboard .finance-modal-grid.long-total button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .home-dashboard .journal-finance-values.long-total > span + span { border: 0; padding: 0; }
+}

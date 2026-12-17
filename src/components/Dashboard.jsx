@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
-import { BookOpen, ChartNoAxesColumnIncreasing, ChevronRight, ExternalLink, Languages, Plus, Repeat2, Search } from 'lucide-react';
-import { CATEGORY_ICONS, CATEGORY_MAP } from '../data/categoryDefinitions';
-import { APP_VERSION } from '../lib/appVersion';
-import { formatMoney, summarizeCategoryTotals, summarizePeriod } from '../utils/recordUtils';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Bell, BookOpen, ChartNoAxesColumnIncreasing, ChevronRight, ExternalLink, Languages, Plus, Repeat2, Search, X } from 'lucide-react';
+import { CATEGORY_MAP } from '../data/categoryDefinitions';
+import { formatMoney, recordDate, summarizeCategoryTotals, summarizePeriod, todayIso } from '../utils/recordUtils';
+import { recordDateRange } from '../utils/calendarDates';
 import RecordCard from './RecordCard';
-import SearchModal from './SearchModal';
 import CategoryIcon from './ui/CategoryIcon';
 import { getCategoryNavigation } from '../utils/categoryNavigation';
+import './home.css';
 
 const PERIODS = [
   { key: 'week', label: '주간' },
@@ -19,29 +19,31 @@ function FinanceSummaryModal({ period, summary, categoryTotals, onClose }) {
   const [breakdownType, setBreakdownType] = useState('expense');
   const breakdownItems = categoryTotals.filter((item) => item[breakdownType] > 0);
   const breakdownLabel = breakdownType === 'expense' ? '지출' : '수입';
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
 
   return (
-    <div className="modal-backdrop">
-      <section className="finance-summary-modal">
+    <dialog ref={dialog} className="finance-summary-modal" aria-label={`${period.label} 지출과 수입`} onCancel={onClose}>
         <header className="modal-header">
-          <div>
-            <p className="eyebrow">Dashboard</p>
-            <h2>{period.label} 지출/수입 상세</h2>
-          </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기">×</button>
+          <h2>{period.label} 지출과 수입</h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기"><X size={22} /></button>
         </header>
 
         <div className="finance-modal-total">
           <span>{summary.range.start.replaceAll('-', '.')} ~ {summary.range.end.replaceAll('-', '.')}</span>
-          <strong>{summary.count}건 기록</strong>
+          <strong>{summary.count.toLocaleString('ko-KR')}건 기록</strong>
         </div>
 
-        <div className="finance-modal-grid">
-          <button type="button" className={breakdownType === 'expense' ? 'is-selected' : ''} onClick={() => setBreakdownType('expense')}>
+        <div className={Math.max(summary.expense, summary.income) >= 1_000_000_000 ? 'finance-modal-grid long-total' : 'finance-modal-grid'}>
+          <button type="button" aria-pressed={breakdownType === 'expense'} onClick={() => setBreakdownType('expense')}>
             <span>지출</span>
             <strong className="expense-text">{formatMoney(summary.expense)}</strong>
           </button>
-          <button type="button" className={breakdownType === 'income' ? 'is-selected' : ''} onClick={() => setBreakdownType('income')}>
+          <button type="button" aria-pressed={breakdownType === 'income'} onClick={() => setBreakdownType('income')}>
             <span>수입</span>
             <strong className="income-text">{formatMoney(summary.income)}</strong>
           </button>
@@ -53,7 +55,7 @@ function FinanceSummaryModal({ period, summary, categoryTotals, onClose }) {
             const category = CATEGORY_MAP[item.categoryId];
             return (
               <div key={item.categoryId}>
-                <span>{CATEGORY_ICONS[item.categoryId]} {category?.label || item.categoryId}</span>
+                <span className="home-breakdown-category"><CategoryIcon categoryId={item.categoryId} />{category?.label || item.categoryId}</span>
                 <strong className={breakdownType === 'income' ? 'income-text' : 'expense-text'}>
                   {formatMoney(item[breakdownType])}
                 </strong>
@@ -64,8 +66,41 @@ function FinanceSummaryModal({ period, summary, categoryTotals, onClose }) {
             <p className="empty-text">이 기간의 {breakdownLabel} 기록이 없습니다.</p>
           )}
         </div>
-      </section>
-    </div>
+    </dialog>
+  );
+}
+
+function HomeSummary({ period, summary, countDays, expenseFirst, onCycle, onDetails }) {
+  const count = summary?.count.toLocaleString('ko-KR');
+  const cost = summary && formatMoney(summary.expense);
+  const days = countDays === 1 ? '하루' : `${countDays}일`;
+  return (
+    <section className="journal-finance home-summary">
+      <header>
+        <button type="button" className="journal-period summary-cycle-button" onClick={onCycle} aria-label={`집계 기간 ${period.label}, 다음 기간으로 변경`}>
+          {period.label}<Repeat2 size={15} aria-hidden="true" />
+        </button>
+        <h2>{expenseFirst ? '지출' : '생활 기록'}</h2>
+      </header>
+      {!summary ? <p className="finance-pending" role="status">전체 기록을 확인한 뒤 합계를 표시합니다.</p> :
+        <footer>
+          <button type="button" className="home-details" aria-label="통계" aria-haspopup="dialog" onClick={onDetails}>
+            <svg className="home-illustration" viewBox="0 0 124 108" aria-hidden="true">
+              <use href={`/goodlife-art.svg#gl-${expenseFirst ? 'wallet' : 'journal'}`} />
+            </svg>
+            <span className={expenseFirst && cost.length > 12 ? 'home-headline long-total' : 'home-headline'}>
+              <span>{expenseFirst ? cost : <>{countDays > 0 && `${days} 동안 `}<em>{count}건</em></>}</span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </span>
+            <span className={Math.max(summary.expense, summary.income) >= 10_000_000_000 ? 'journal-finance-values long-total' : 'journal-finance-values'}>
+              {expenseFirst
+                ? <span><small>생활 기록</small><strong>{count}건</strong></span>
+                : <span><small>지출</small><strong className="expense-text">{cost}</strong></span>}
+              <span><small>수입</small><strong className="income-text">{formatMoney(summary.income)}</strong></span>
+            </span>
+          </button>
+        </footer>}
+    </section>
   );
 }
 
@@ -74,7 +109,8 @@ export default function Dashboard({
   records,
   settings,
   filters,
-  onFiltersChange,
+  onSearch,
+  recordsReady = true,
   onOpenCategory,
   onAdd,
   onOpenRecord,
@@ -84,13 +120,36 @@ export default function Dashboard({
   japaneseTutorUrl,
   onBrowseCategories,
   onManageCategories,
+  today = todayIso(),
+  onOpenCalendar,
+  onUpcoming,
+  hasTodayEvent,
+  homePriority = 'records',
 }) {
-  const [showSearch, setShowSearch] = useState(false);
   const [periodIndex, setPeriodIndex] = useState(1);
   const [showFinanceSummary, setShowFinanceSummary] = useState(false);
   const activePeriod = PERIODS[periodIndex];
-  const summary = summarizePeriod(records, settings.finance_modes, activePeriod.key);
-  const categoryTotals = summarizeCategoryTotals(records, settings.finance_modes, activePeriod.key);
+  const asOf = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  const summary = useMemo(() => recordsReady ? summarizePeriod(records, settings.finance_modes, activePeriod.key, asOf) : null,
+    [recordsReady, records, settings.finance_modes, activePeriod, asOf]);
+  const categoryTotals = useMemo(() => showFinanceSummary && recordsReady
+    ? summarizeCategoryTotals(records, settings.finance_modes, activePeriod.key, asOf) : [],
+    [showFinanceSummary, recordsReady, records, settings.finance_modes, activePeriod, asOf]);
+  const { countDays, todaysRecords } = useMemo(() => {
+    const days = new Set();
+    const current = [];
+    if (summary) {
+      for (const record of records) {
+        const span = recordDateRange(record);
+        if (!span) continue; // A monthly total or annual grant has no specific day.
+        if (span.start <= today && today <= span.end) current.push(record);
+        const date = recordDate(record);
+        if (date >= summary.range.start && date <= summary.range.end) days.add(date);
+      }
+    }
+    return { countDays: days.size, todaysRecords: current };
+  }, [records, summary, today]);
+  const showToday = Boolean(onOpenCalendar && todaysRecords.length);
 
   const navigation = useMemo(() => getCategoryNavigation(records, settings), [records, settings]);
 
@@ -101,31 +160,28 @@ export default function Dashboard({
   }
 
   return (
-    <main className="screen journal-home">
+    <main className="screen journal-home home-dashboard">
       <section className="topbar compact-topbar">
-        <div>
-          <p className="eyebrow app-version-label">
-            <span>GOODLIFE JOURNAL</span>
-            <strong>VERSION {APP_VERSION}</strong>
-          </p>
-          <h1>
-            {profile?.display_name || '사용자'}님의 기록
-            <small className="heading-version">v{APP_VERSION}</small>
-          </h1>
-        </div>
-        <button type="button" className={hasSearch ? 'search-icon-button is-active' : 'search-icon-button'} onClick={() => setShowSearch(true)} aria-label="검색">
+        <h1>
+          <svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true">
+            <rect x="4" y="3" width="26" height="27" rx="8" fill="#85c6ff" transform="rotate(13 17 17)" />
+            <rect x="2" y="5" width="26" height="27" rx="8" fill="var(--accent-light)" transform="rotate(-7 15 19)" />
+            <path d="m9 18 4.8 4.4 8-9.5" fill="none" stroke="white" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.8" />
+          </svg>
+          Goodlife
+          <small>{profile?.display_name || '사용자'}님의 기록</small>
+        </h1>
+        <button type="button" className={hasSearch ? 'search-icon-button is-active' : 'search-icon-button'} onClick={onSearch} aria-label="검색">
           <Search size={22} aria-hidden="true" />
         </button>
+        {onUpcoming && <button type="button" className="upcoming-button" onClick={onUpcoming} aria-label="다가오는 일정" aria-haspopup="dialog">
+          <Bell size={22} aria-hidden="true" />
+          {hasTodayEvent && <i aria-hidden="true" />}
+        </button>}
       </section>
 
-      <section className="journal-finance">
-        <header><h2>나의 기록</h2><button type="button" className="journal-period" onClick={cyclePeriod} aria-label={`집계 기간 ${activePeriod.label}, 다음 기간으로 변경`}>{activePeriod.label}<Repeat2 size={14} /></button></header>
-        <button type="button" className="journal-finance-values summary-cycle-button" onClick={cyclePeriod} aria-label={`${activePeriod.label} 지출 ${formatMoney(summary.expense)}, 수입 ${formatMoney(summary.income)}. 다음 기간으로 변경`}>
-          <span><small>지출</small><strong className="expense-text">{formatMoney(summary.expense)}</strong></span>
-          <span><small>수입</small><strong className="income-text">{formatMoney(summary.income)}</strong></span>
-        </button>
-        <footer><span>{activePeriod.label} 기록 <strong>{summary.count}건</strong></span><button type="button" aria-label="통계" onClick={() => setShowFinanceSummary(true)}>자세히 보기<ChevronRight size={14} /></button></footer>
-      </section>
+      <HomeSummary period={activePeriod} summary={summary} countDays={countDays}
+        expenseFirst={homePriority === 'expense'} onCycle={cyclePeriod} onDetails={() => setShowFinanceSummary(true)} />
 
       <section className="section-block journal-favorites-section">
         <div className="section-title">
@@ -150,15 +206,23 @@ export default function Dashboard({
 
       <section className="section-block journal-recent-section">
         <div className="section-title">
-          <h2>최근 기록</h2>
-          <button type="button" className="journal-text-button" onClick={() => setShowSearch(true)}>전체 {records.length}건<ChevronRight size={14} /></button>
+          {showToday ? <>
+            <h2>오늘의 기록 <span>{todaysRecords.length.toLocaleString('ko-KR')}</span></h2>
+            <button type="button" className="journal-text-button" onClick={() => onOpenCalendar()} aria-label="오늘의 캘린더 열기">
+              {today.slice(5).replace('-', '.')} {'일월화수목금토'[asOf.getDay()]}<ChevronRight size={14} />
+            </button>
+          </> : <>
+            <h2>최근 기록</h2>
+            <button type="button" className="journal-text-button" onClick={onSearch}>{recordsReady ? '전체 ' + records.length.toLocaleString('ko-KR') + '건' : '전체 기록 보기'}<ChevronRight size={14} /></button>
+          </>}
         </div>
         <div className="record-list">
-          {records.slice(0, 3).map((record) => (
-            <RecordCard key={record.id} record={record} homePreview onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} />
+          {(showToday ? todaysRecords : records).slice(0, 3).map((record) => (
+            <RecordCard key={record.id} record={record} homePreview day={showToday ? today : null} onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} />
           ))}
-          {records.length === 0 && <p className="empty-text">아직 기록이 없습니다. 첫 기록을 추가해보세요.</p>}
+          {recordsReady && records.length === 0 && <p className="empty-text">아직 기록이 없습니다. 첫 기록을 추가해보세요.</p>}
         </div>
+        <button type="button" className="journal-add-record" onClick={event => onAdd(null, null, event.currentTarget)}><Plus size={18} />기록 추가</button>
       </section>
 
       <button type="button" className="journal-frequent-link" onClick={() => onBrowseCategories('frequent')}><ChartNoAxesColumnIncreasing size={23} /><strong>자주 사용한 카테고리 보기</strong><ChevronRight size={17} /></button>
@@ -167,9 +231,8 @@ export default function Dashboard({
         {onOpenTutor && <button type="button" className="tutor-launch-button" onClick={onOpenTutor}><BookOpen size={19} />영어 튜터</button>}
         {japaneseTutorUrl && <a className="tutor-launch-button" href={japaneseTutorUrl} target="_blank" rel="noopener noreferrer" aria-label="일본어 튜터 · 미캉 (새 탭)" title="미캉 일본어 학습 (새 탭)"><Languages size={19} aria-hidden="true" />일본어 튜터<ExternalLink size={13} aria-hidden="true" /></a>}
       </div>}
-      <button type="button" className="journal-add-record" onClick={event => onAdd(null, null, event.currentTarget)}><Plus size={18} />기록 추가</button>
 
-      {showFinanceSummary && (
+      {showFinanceSummary && summary && (
         <FinanceSummaryModal
           period={activePeriod}
           summary={summary}
@@ -178,24 +241,6 @@ export default function Dashboard({
         />
       )}
 
-      {showSearch && (
-        <SearchModal
-          title="전체 기록 검색"
-          records={records}
-          filters={filters}
-          onFiltersChange={onFiltersChange}
-          onClose={() => setShowSearch(false)}
-          onOpen={(record, sourceElement) => {
-            setShowSearch(false);
-            onOpenRecord(record, sourceElement);
-          }}
-          onEdit={(record) => {
-            setShowSearch(false);
-            onEdit(record);
-          }}
-          onDelete={onDelete}
-        />
-      )}
     </main>
   );
 }

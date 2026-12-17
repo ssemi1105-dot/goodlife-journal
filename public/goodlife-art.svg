@@ -1,0 +1,257 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="gl-blue" x1="0" y1="0" x2=".78" y2="1">
+    <stop stop-color="#8dd6ff"/><stop offset=".42" stop-color="#499bff"/><stop offset="1" stop-color="#1767e7"/>
+  </linearGradient>
+  <linearGradient id="gl-gold" x1=".25" y1="0" x2=".6" y2="1">
+    <stop stop-color="#ffeb95"/><stop offset=".43" stop-color="#ffce49"/><stop offset="1" stop-color="#f7a112"/>
+  </linearGradient>
+  <linearGradient id="gl-mint" x1="0" y1="0" x2=".8" y2="1">
+    <stop stop-color="#86f4c0"/><stop offset=".55" stop-color="#3ccea4"/><stop offset="1" stop-color="#069f87"/>
+  </linearGradient>
+  <linearGradient id="gl-rose" x1="0" y1="0" x2=".65" y2="1">
+    <stop stop-color="#ffb9b8"/><stop offset=".45" stop-color="#ff828a"/><stop offset="1" stop-color="#fb525f"/>
+  </linearGradient>
+  <linearGradient id="gl-violet" x1=".1" y1=".05" x2=".72" y2="1">
+    <stop stop-color="#bda8ff"/><stop offset="1" stop-color="#7160ed"/>
+  </linearGradient>
+  <linearGradient id="gl-sheet" x1="0" y1="0" x2=".08" y2="1">
+    <stop stop-color="#fff"/><stop offset="1" stop-color="#d7e6fa"/>
+  </linearGradient>
+  <linearGradient id="gl-steel" x1="0" y1="0" x2=".4" y2="1">
+    <stop stop-color="#76889e"/><stop offset="1" stop-color="#333d51"/>
+  </linearGradient>
+  <symbol id="gl-journal" viewBox="0 0 124 108">
+    <ellipse cx="60" cy="93" rx="38" ry="5.3" fill="#2777d4" opacity=".1"/>
+    <g transform="rotate(-12 58 52)">
+      <rect x="24" y="23" width="65" height="70" rx="10" fill="#1455c7"/>
+      <rect x="27" y="19" width="60" height="71" rx="8" fill="#b6d1fc"/>
+      <rect x="26" y="18" width="61" height="69" rx="8" fill="url(#gl-sheet)"/>
+      <path d="M60 81h11v17l-5.5-4L60 98z" fill="url(#gl-gold)"/>
+      <rect x="79" y="29" width="13" height="13" rx="3" fill="url(#gl-rose)"/>
+      <rect x="79" y="47" width="13" height="13" rx="3" fill="url(#gl-mint)"/>
+      <rect x="22" y="13" width="65" height="70" rx="10" fill="#1c66d3"/>
+      <rect x="22" y="11" width="65" height="70" rx="10" fill="url(#gl-blue)"/>
+      <path d="M35 13v65" stroke="#2071d8" stroke-width="1.5" opacity=".54"/>
+      <path d="M36 13v65" stroke="#9ecaff" stroke-width="1.25" opacity=".54"/>
+      <g fill="none" stroke-linecap="round" stroke-width="5">
+        <path d="M19 28h9M19 46h9M19 64h9" stroke="#1d68cb"/>
+        <path d="M19 26h9M19 44h9M19 62h9" stroke="url(#gl-sheet)"/>
+      </g>
+      <rect x="46" y="27" width="30" height="26" rx="7" fill="#165ec5" opacity=".6"/>
+      <rect x="46" y="25" width="30" height="26" rx="7" fill="url(#gl-sheet)"/>
+      <path d="M54 38l5 5 9-10" fill="none" stroke="#3282f6" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="rotate(34 92 58)">
+      <rect x="82" y="29" width="14" height="50" rx="5" opacity=".23" fill="#20498c"/>
+      <path d="M84 74h14l-6 14q-1 2-2 0Z" fill="#f6cc97"/>
+      <path d="M88 83h6l-2 5q-1 2-2 0Z" fill="#344360"/>
+      <rect x="84" y="24" width="14" height="17" rx="6" fill="url(#gl-rose)"/>
+      <rect x="84" y="37" width="14" height="39" rx="2" fill="url(#gl-gold)"/>
+      <path d="M87 42v31" stroke="#ffe59a" stroke-width="3" stroke-linecap="round"/>
+      <rect x="83.5" y="34" width="15" height="7" rx="2" fill="url(#gl-sheet)"/>
+    </g>
+    <path d="M96 4Q98 15 107 16Q98 18 96 28Q94 18 85 16Q94 14 96 4" fill="url(#gl-gold)"/>
+    <path d="M12 59Q13 66 20 67Q13 68 12 76Q10 69 5 67Q11 65 12 59" fill="url(#gl-gold)"/>
+  </symbol>
+  <symbol id="gl-wallet" viewBox="0 0 124 108">
+    <ellipse cx="64" cy="93" rx="40" ry="5" fill="#2777d4" opacity=".12"/>
+    <g transform="rotate(-8 65 55)">
+      <rect x="20" y="26" width="83" height="62" rx="12" fill="#1953b2"/>
+      <rect x="27" y="17" width="66" height="46" rx="7" transform="rotate(-8 60 40)" fill="url(#gl-mint)"/>
+      <rect x="32" y="25" width="65" height="42" rx="7" fill="url(#gl-sheet)"/>
+      <rect x="18" y="33" width="85" height="58" rx="12" fill="#144eb2"/>
+      <rect x="18" y="31" width="85" height="57" rx="12" fill="url(#gl-blue)"/>
+      <path d="M31 43h29" stroke="#fff" opacity=".6" stroke-width="4" stroke-linecap="round"/>
+      <rect x="76" y="49" width="31" height="23" rx="8" fill="#1258c9"/>
+      <circle cx="86" cy="60" r="4" fill="url(#gl-sheet)"/>
+    </g>
+    <circle cx="31" cy="76" r="20" fill="#f59410"/><circle cx="31" cy="73" r="20" fill="url(#gl-gold)"/>
+    <path d="M21 66l5 14 5-13 5 13 5-14M20 72h22" fill="none" stroke="#fff6ce" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M104 5Q106 15 114 17Q106 18 104 28Q102 18 94 17Q102 15 104 5" fill="url(#gl-gold)"/>
+  </symbol>
+  <symbol id="gl-meal" viewBox="0 0 56 56">
+    <path d="M30 28L44 5M34 28L51 9" stroke="#c17c46" stroke-width="3.4" stroke-linecap="round"/>
+    <ellipse cx="27" cy="28" rx="23" ry="10" fill="#d87b10"/>
+    <path d="M6 28q0-8 6-8c0-6 5-7 8-6 1-5 11-6 14-1 6-2 10 2 10 6q5 2 5 9" fill="#ffd69a"/>
+    <path d="M10 27q-3-7 4-8 0-6 8-5c6-5 11-1 13 2 6 0 11 3 10 11l-15 5z" fill="#fff4d9"/>
+    <path d="M10 22l7 4m18-3 5-5m-2 8 6-4" stroke="#57bd73" stroke-width="3.3" stroke-linecap="round"/>
+    <circle cx="25" cy="21" r="7.7" fill="url(#gl-gold)"/><path d="M21 19q1-2 4-2" stroke="#fff5bc" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="17" y="43" width="20" height="8" rx="3" fill="#ef8719"/>
+    <path d="M3 28q24 5 48 0c-1 12-9 20-24 20S5 40 3 28" fill="url(#gl-gold)"/>
+    <path d="M4 28q22 4 46 0" stroke="#ffbd48" stroke-width="4" stroke-linecap="round"/>
+    <path d="M11 35q1 4 6 6" stroke="#fff" stroke-width="3.5" opacity=".45" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-film" viewBox="0 0 56 56">
+    <rect x="6" y="19" width="44" height="31" rx="7" fill="url(#gl-violet)"/>
+    <path d="M6 19h44v7H6Z" fill="url(#gl-steel)"/>
+    <path d="M13 19h7l-5 7H8ZM28 19h7l-5 7h-7ZM43 19h7l-5 7h-7Z" fill="url(#gl-sheet)"/>
+    <g transform="rotate(-14 6 19)">
+      <rect x="6" y="11" width="44" height="8" rx="2" fill="url(#gl-steel)"/>
+      <path d="M9 11h7l5 8h-7ZM23 11h7l5 8h-7ZM37 11h7l5 8h-7Z" fill="url(#gl-sheet)"/>
+    </g>
+    <path d="M24 32q0-2 2-1l9 5q2 1 0 2l-9 5q-2 1-2-1Z" fill="#fff"/>
+  </symbol>
+  <symbol id="gl-bag" viewBox="0 0 56 56">
+    <path d="M19 25V14C19 2 37 2 37 14v11" fill="none" stroke="#d84b58" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M10 17q0-2 3-2h30q3 0 3 3l4 26q1 7-7 7H12q-7 0-6-7z" fill="url(#gl-rose)"/>
+    <path d="M19 23c0 13 18 13 18 0" fill="none" stroke="#fff0e8" stroke-width="4" stroke-linecap="round"/>
+    <path d="M11 42l2-21" stroke="#fff" opacity=".26" stroke-width="3.2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-sport" viewBox="0 0 56 56">
+    <g transform="rotate(-35 28 28)">
+      <rect x="2" y="24" width="52" height="9" rx="4" fill="url(#gl-steel)"/>
+      <rect x="4" y="17" width="10" height="22" rx="4" fill="url(#gl-mint)"/>
+      <rect x="42" y="17" width="10" height="22" rx="4" fill="#099477"/>
+      <rect x="11" y="12" width="11" height="32" rx="5" fill="url(#gl-mint)"/>
+      <rect x="34" y="12" width="11" height="32" rx="5" fill="url(#gl-mint)"/>
+      <path d="M15 17v14M38 17v14" stroke="#c6ffe5" stroke-width="2.6" stroke-linecap="round" opacity=".65"/>
+    </g>
+  </symbol>
+  <symbol id="gl-trip" viewBox="0 0 56 56">
+    <path d="M21 18V8h14v10M17 44v6m22-6v6" fill="none" stroke="#495871" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="8" y="14" width="40" height="33" rx="8" fill="url(#gl-blue)"/>
+    <path d="M18 20v21m20-21v21" stroke="#c6edff" stroke-width="4" opacity=".75"/>
+    <rect x="23" y="25" width="10" height="8" rx="2" fill="url(#gl-gold)"/>
+  </symbol>
+  <symbol id="gl-coin" viewBox="0 0 56 56">
+    <circle cx="28" cy="30" r="22" fill="#f79a0e"/><circle cx="28" cy="27" r="22" fill="url(#gl-gold)"/>
+    <path d="M17 19l6 16 5-15 5 15 6-16M16 25h24" fill="none" stroke="#fff6ce" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-fish" viewBox="0 0 56 56">
+    <path d="M19 18Q26 4 36 9L32 22M20 37q1 10 11 10l2-13" fill="url(#gl-mint)"/>
+    <path d="M17 27C12 18 2 14 3 19l2 9-2 10c-1 5 9 1 14-8" fill="url(#gl-blue)"/>
+    <path d="M12 28q15-27 37-5 5 5 0 10-22 22-37-5" fill="url(#gl-blue)"/>
+    <path d="M33 17q-7 11 0 22" fill="none" stroke="#9ee8ff" stroke-width="4"/>
+    <circle cx="41" cy="26" r="3.2" fill="#1a4375"/>
+    <circle cx="46" cy="9" r="4" fill="#a8defc"/>
+  </symbol>
+  <symbol id="gl-burger" viewBox="0 0 56 56">
+    <rect x="7" y="33" width="42" height="15" rx="7" fill="url(#gl-gold)"/>
+    <rect x="5" y="27" width="46" height="12" rx="6" fill="#975332"/>
+    <path d="M6 28h44l-12 7-10-6-12 4z" fill="#ffce49"/>
+    <path d="M6 26q4 4 8 0t9 0 9 0 9 0 9 0" fill="none" stroke="#52c57a" stroke-width="7" stroke-linecap="round"/>
+    <path d="M6 20c2-17 42-17 44 0q0 4-4 4H10q-4 0-4-4" fill="url(#gl-gold)"/>
+    <path d="m16 17 2-2m8-2h2m7 2 2 2" stroke="#fff4b4" stroke-linecap="round" stroke-width="3"/>
+  </symbol>
+  <symbol id="gl-pot" viewBox="0 0 56 56">
+    <path d="M4 29h48" stroke="#47546b" stroke-width="6" stroke-linecap="round"/>
+    <path d="M9 22h38v16q0 10-10 10H19Q9 48 9 38z" fill="url(#gl-rose)"/>
+    <path d="M16 28v8" stroke="#ffccd0" stroke-width="4" stroke-linecap="round"/>
+    <g transform="rotate(-9 28 16)">
+      <rect x="21" y="6" width="14" height="9" rx="4" fill="url(#gl-steel)"/>
+      <path d="M7 19c1-12 41-12 42 0z" fill="url(#gl-rose)"/>
+      <path d="M7 19h42" stroke="#da4855" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </symbol>
+  <symbol id="gl-scale" viewBox="0 0 56 56">
+    <rect x="6" y="9" width="44" height="42" rx="11" fill="#099477"/>
+    <rect x="6" y="6" width="44" height="42" rx="11" fill="url(#gl-mint)"/>
+    <path d="M14 18Q28 6 42 18l-7 10H21Z" fill="url(#gl-sheet)"/>
+    <path d="m28 26 4-8" stroke="#ff6c75" stroke-width="4" stroke-linecap="round"/>
+    <path d="M16 33v6m24-6v6" stroke="#cdfff1" stroke-width="6" opacity=".65" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-people" viewBox="0 0 56 56">
+    <circle cx="37" cy="20" r="9" fill="url(#gl-violet)"/>
+    <path d="M24 40c0-15 28-15 28 0q0 4-5 4H29q-5 0-5-4" fill="url(#gl-violet)"/>
+    <circle cx="20" cy="17" r="11" fill="url(#gl-blue)"/>
+    <path d="M3 44c0-19 34-19 34 0q0 5-6 5H9q-6 0-6-5" fill="url(#gl-blue)"/>
+  </symbol>
+  <symbol id="gl-game" viewBox="0 0 56 56">
+    <path d="M7 25q2-12 11-12h20q9 0 11 12l3 13c2 11-9 11-14 2l-3-4H21l-3 4C13 49 2 49 4 38Z" fill="url(#gl-violet)"/>
+    <path d="M12 25h10m-5-5v10" stroke="#f5f4ff" stroke-width="4.4" stroke-linecap="round"/>
+    <circle cx="36" cy="27" r="3.3" fill="#ffe074"/><circle cx="42" cy="21" r="3.3" fill="#ff9b9b"/>
+  </symbol>
+  <symbol id="gl-moon" viewBox="0 0 56 56">
+    <path d="M22 6C-5 13 1 50 28 50q16 0 22-16C29 42 14 24 22 6" fill="url(#gl-gold)"/>
+    <path d="M36 5q1 10 11 11-10 1-11 11-1-10-11-11Q35 15 36 5" fill="url(#gl-violet)"/>
+    <circle cx="48" cy="26" r="3.1" fill="#96bbff"/>
+  </symbol>
+  <symbol id="gl-bulb" viewBox="0 0 56 56">
+    <rect x="21" y="35" width="14" height="16" rx="6" fill="url(#gl-steel)"/>
+    <path d="M20 38C20 32 12 30 12 20a16 16 0 1 1 32 0c0 10-8 12-8 18z" fill="url(#gl-gold)"/>
+    <path d="M18 20q0-6 6-9m4 26v-9l-5-5m5 5 5-5" stroke="#fff8ca" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <path d="M21 43h14" stroke="#becbdb" stroke-width="3.4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-recipe" viewBox="0 0 56 56">
+    <rect x="9" y="6" width="38" height="45" rx="6" fill="#057d70"/>
+    <rect x="12" y="33" width="34" height="15" rx="5" fill="url(#gl-sheet)"/>
+    <path d="M9 12q0-7 7-7h28q3 0 3 3v35H15q-4 0-6 3z" fill="url(#gl-mint)"/>
+    <path d="M16 6v36" stroke="#018e7c" opacity=".6" stroke-width="2"/>
+    <path d="M24 34v-8c-8-3-4-12 1-10 2-5 9-5 11 0 6-2 9 7 1 10v8z" fill="#fff"/>
+    <path d="M25 30h11" stroke="#7ee1c8" stroke-width="2.4"/>
+  </symbol>
+  <symbol id="gl-chart" viewBox="0 0 56 56">
+    <rect x="7" y="33" width="10" height="16" rx="3.5" fill="url(#gl-mint)"/>
+    <rect x="23" y="25" width="10" height="24" rx="3.5" fill="url(#gl-blue)"/>
+    <rect x="39" y="19" width="10" height="30" rx="3.5" fill="url(#gl-rose)"/>
+    <path d="m8 23 12-10 7 4L41 6m-9 0h9v8" stroke="#f35e6a" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/>
+  </symbol>
+  <symbol id="gl-health" viewBox="0 0 56 56">
+    <path d="M28 50C18 43 4 32 4 20 4 7 19 2 28 14 37 2 52 7 52 20c0 12-14 23-24 30" fill="url(#gl-rose)"/>
+    <path d="M21 27h14m-7-7v14" stroke="white" stroke-width="6" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-takeout" viewBox="0 0 56 56">
+    <path d="m23 17 5-13m5 14 8-11" stroke="#9e6741" stroke-linecap="round" stroke-width="3.5"/>
+    <path d="M12 22 5 11l15 2 8 8 10-8 13 2-6 8z" fill="url(#gl-gold)"/>
+    <path d="M9 20h38l-5 28q0 3-4 3H18q-4 0-4-3Z" fill="url(#gl-rose)"/>
+    <path d="M9 20h38L30 31q-2 1-4 0z" fill="#ffb9bc"/>
+    <path d="M21 38h14" stroke="#ffe99e" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-pig" viewBox="0 0 56 56">
+    <circle cx="27" cy="11" r="8" fill="url(#gl-gold)"/>
+    <path d="M14 37v10m21-10v10" stroke="#db5770" stroke-width="8" stroke-linecap="round"/>
+    <path d="M10 28Q3 30 4 22" stroke="#fa7b98" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <ellipse cx="27" cy="30" rx="21" ry="16" fill="url(#gl-rose)"/>
+    <path d="M32 18q13-15 9 3" fill="#ff8998"/>
+    <rect x="40" y="27" width="13" height="11" rx="4" fill="#ffacb6"/>
+    <circle cx="36" cy="25" r="2.5" fill="#463741"/>
+    <path d="M19 19h9" stroke="#b64a65" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="gl-repeat" viewBox="0 0 56 56">
+    <rect x="6" y="7" width="44" height="43" rx="13" fill="url(#gl-violet)"/>
+    <path d="M16 25q1-6 7-6h15l-5-5m5 5-5 5m7 7q-1 6-7 6H18l5 5m-5-5 5-5" stroke="white" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="gl-train" viewBox="0 0 56 56">
+    <path d="m11 49 7-10h20l7 10M14 46h28" fill="none" stroke="#4e5968" stroke-width="4.5" stroke-linecap="round"/>
+    <rect x="9" y="4" width="38" height="39" rx="10" fill="url(#gl-blue)"/>
+    <rect x="14" y="14" width="28" height="13" rx="4" fill="url(#gl-sheet)"/>
+    <rect x="23" y="8" width="10" height="3" rx="1.5" fill="#cdeaff"/>
+    <circle cx="18" cy="35" r="3" fill="#ffe383"/><circle cx="38" cy="35" r="3" fill="#ffe383"/>
+  </symbol>
+  <symbol id="gl-leave" viewBox="0 0 56 56">
+    <rect x="6" y="9" width="44" height="41" rx="9" fill="url(#gl-mint)"/>
+    <path d="M6 21H50" stroke="#a5f8d9" stroke-width="2"/>
+    <path d="M17 6v8m22-8v8" stroke="#47566c" stroke-width="6" stroke-linecap="round"/>
+    <path d="m19 33 6 6 12-12" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </symbol>
+  <symbol id="gl-pin" viewBox="0 0 56 56">
+    <ellipse cx="28" cy="47" rx="18" ry="4.5" fill="#f64a70" opacity=".23"/>
+    <path d="M28 48C23 44 9 31 9 22a19 19 0 0 1 38 0c0 9-14 22-19 26" fill="url(#gl-rose)"/>
+    <circle cx="28" cy="22" r="8.5" fill="url(#gl-sheet)"/>
+  </symbol>
+  <symbol id="gl-plane" viewBox="0 0 56 56">
+    <g transform="rotate(39 28 28)">
+      <path d="M24 17 5 30v5l21-5h4l21 5v-5L32 17" fill="url(#gl-blue)"/>
+      <path d="m26 39-10 7v4l12-3 12 3v-4l-10-7" fill="#1863cb"/>
+      <path d="M23 14q0-12 5-12t5 12l-2 32q-3 5-6 0" fill="url(#gl-blue)"/>
+      <rect x="25" y="9" width="6" height="6" rx="3" fill="#cbecff"/>
+    </g>
+  </symbol>
+  <symbol id="gl-car" viewBox="0 0 56 56">
+    <path d="M13 39v7m30-7v7" stroke="#43526b" stroke-width="10" stroke-linecap="round"/>
+    <path d="m7 29 6-15q2-5 7-5h16q5 0 7 5l6 15" fill="url(#gl-blue)"/>
+    <path d="m14 24 3-8q1-3 4-3h14q3 0 4 3l3 8" fill="url(#gl-sheet)"/>
+    <rect x="5" y="23" width="46" height="21" rx="8" fill="url(#gl-blue)"/>
+    <circle cx="14" cy="32" r="4" fill="#ffea9b"/><circle cx="42" cy="32" r="4" fill="#ffea9b"/>
+    <rect x="21" y="36" width="14" height="5" rx="2" fill="#154d99"/>
+  </symbol>
+  <symbol id="gl-ticket" viewBox="0 0 56 56">
+    <g transform="rotate(-21 28 28)">
+      <path d="M5 18q0-5 5-5h36q5 0 5 5v5a5 5 0 0 0 0 10v5q0 5-5 5H10q-5 0-5-5v-5a5 5 0 0 0 0-10z" fill="url(#gl-violet)"/>
+      <path d="M37 14v28" stroke="#e5e2ff" stroke-width="3" stroke-dasharray="4 3"/>
+      <path d="m23 19 3 6 6 1-5 5 1 6-5-3-6 3 1-6-5-5 7-1z" fill="url(#gl-gold)"/>
+    </g>
+  </symbol>
+</defs>
+</svg>

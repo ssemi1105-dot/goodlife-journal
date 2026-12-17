@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/appVersion';
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
+import { isPersonalEvent } from '../utils/personalEvents';
 import { getRecordFinanceValue, getRecordTitle, recordDate, toNumber } from '../utils/recordUtils';
 import { photoPaths } from '../services/recordStorage';
 import { supabase } from '../lib/supabaseClient';
@@ -86,7 +87,7 @@ export function exportFinance(record, settings = {}) {
   return getRecordFinanceValue(record, settings.finance_modes || {});
 }
 
-export default function DataExportPanel({ userId, records = [], profile, settings = {}, onExportRecords }) {
+export default function DataExportPanel({ userId, records = [], eventCount = 0, profile, settings = {}, onExportRecords }) {
   const active = useRef(false);
   useLayoutEffect(() => {
     active.current = true;
@@ -175,7 +176,7 @@ export default function DataExportPanel({ userId, records = [], profile, setting
     const headers = ['날짜', '카테고리', '제목', '집계지출', '집계수입', '평점', '메모', '날씨', '최저기온', '최고기온', '상세데이터', '원본금액', '원본수입'];
     const rows = exportRecords.map((record) => [
       recordDate(record),
-      CATEGORY_MAP[record.category_id]?.label || record.category_id,
+      isPersonalEvent(record) ? '개인 일정' : CATEGORY_MAP[record.category_id]?.label || record.category_id,
       record.title,
       exportFinance(record, settings).expense,
       exportFinance(record, settings).income,
@@ -202,7 +203,7 @@ export default function DataExportPanel({ userId, records = [], profile, setting
     const tableRows = exportRecords.map((record) => `
       <tr>
         <td>${escapeHtml(recordDate(record))}</td>
-        <td>${escapeHtml(CATEGORY_MAP[record.category_id]?.label || record.category_id)}</td>
+        <td>${escapeHtml(isPersonalEvent(record) ? '개인 일정' : CATEGORY_MAP[record.category_id]?.label || record.category_id)}</td>
         <td>${escapeHtml(record.title)}</td>
         <td class="number">${escapeHtml(displayMoney(exportFinance(record, settings).expense))}</td>
         <td class="number">${escapeHtml(displayMoney(exportFinance(record, settings).income))}</td>
@@ -262,7 +263,7 @@ export default function DataExportPanel({ userId, records = [], profile, setting
     <div className="data-export-panel">
       <div className="data-export-overview">
         <div>
-          <strong>{records.length.toLocaleString('ko-KR')}개 기록</strong>
+          <strong>{records.length.toLocaleString('ko-KR')}개 기록{eventCount > 0 && ' · 일정 ' + eventCount + '개'}</strong>
           <span>{categoryCount}개 카테고리</span>
         </div>
         <small>현재 로그인한 계정의 데이터만 사용합니다.</small>

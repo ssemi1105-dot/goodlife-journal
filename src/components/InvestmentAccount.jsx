@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ProgressiveRows from './ui/ProgressiveRows';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { buildInvestmentLedger, formatInvestmentValue, getInvestmentRecordType, todayIso, toNumber } from '../utils/recordUtils';
 import { fetchKisPrice } from '../services/kisApiClient';
@@ -196,7 +197,7 @@ export default function InvestmentAccount({ records, onPriceUpdate, paused, onAd
   const [selectedMarket, setMarket] = useState('KR');
   const markets = [...new Set(records.map(record => marketOf(record.data)))].sort();
   const market = markets.includes(selectedMarket) ? selectedMarket : markets[0] || 'KR';
-  const ledger = buildInvestmentLedger(records.filter(record => marketOf(record.data) === market));
+  const ledger = useMemo(() => buildInvestmentLedger(records.filter(record => marketOf(record.data) === market)), [records, market]);
   const { positions, transactions, watchRecords } = ledger;
   const cost = positions.reduce((total, item) => total + item.buyTotal, 0);
   const complete = positions.every(item => item.currentPrice > 0);
@@ -237,11 +238,15 @@ export default function InvestmentAccount({ records, onPriceUpdate, paused, onAd
         {label} <span>{count}</span>
       </button>)}
     </div>
-    {tab === 'holdings' && positions.map(item => <Position key={item.key} position={item} onAdd={onAdd} />)}
+    {tab === 'holdings' && <ProgressiveRows key={market} rows={positions}>
+      {item => <Position key={item.key} position={item} onAdd={onAdd} />}
+    </ProgressiveRows>}
     {tab !== 'holdings' && <div className="record-list investment-record-list">
-      {tab === 'trades'
-        ? transactions.map(row => <Trade key={row.id} record={row} onOpen={onOpenRecord} />)
-        : watchRecords.map(row => <RecordCard key={row.id} record={row} onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} showCategory={false} />)}
+      <ProgressiveRows key={market + tab} rows={tab === 'trades' ? transactions : watchRecords}>
+        {row => tab === 'trades'
+          ? <Trade key={row.id} record={row} onOpen={onOpenRecord} />
+          : <RecordCard key={row.id} record={row} onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} showCategory={false} />}
+      </ProgressiveRows>
     </div>}
     {!tabs.find(([id]) => id === tab)[2] && <p className="stock-empty">{empty[tab]}</p>}
   </section>;

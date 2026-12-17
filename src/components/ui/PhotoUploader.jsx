@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { StoredImage } from './RecordImagePreview';
 
 const MAX_PHOTOS = 3;
 const TARGET_BYTES = 300 * 1024;
@@ -64,7 +65,8 @@ function PhotoPreview({ photo }) {
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [photo.file]);
-  return <img src={photo.file ? preview : photo.url || photo.signedUrl} alt="" />;
+  if (photo.file) return <img src={preview} alt="" />;
+  return <StoredImage image={{ path: photo.path, url: photo.url || photo.signedUrl }} alt="첨부 사진" />;
 }
 
 export default function PhotoUploader({ value, onChange, onBusyChange }) {

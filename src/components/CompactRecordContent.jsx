@@ -1,5 +1,5 @@
 import { formatMoney, getMenuPreview, getRecordTitle, isMovieRecord, recordAmount } from '../utils/recordUtils';
-import RecordImagePreview, { getRecordImageUrl } from './ui/RecordImagePreview';
+import RecordImagePreview, { hasRecordImage } from './ui/RecordImagePreview';
 import RatingPreview from './ui/RatingPreview';
 import RecordCardHeader from './RecordCardHeader';
 import { presentRecord } from '../utils/recordPresentation';
@@ -7,7 +7,7 @@ import { presentRecord } from '../utils/recordPresentation';
 export default function CompactRecordContent({ record, actions, showCategory = true }) {
   const data = record.data || {};
   const isVideo = record.category_id === 'video';
-  const hasPhoto = Boolean(getRecordImageUrl(record));
+  const hasPhoto = hasRecordImage(record);
   const titleData = isVideo && !data.title && data.tmdbTitle ? { ...data, title: data.tmdbTitle } : data;
   const title = getRecordTitle(record.category_id, titleData);
   const menu = getMenuPreview(data);

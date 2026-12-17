@@ -2,6 +2,7 @@ import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { getInvestmentAssetKey, recordDate, validateInvestmentLedger } from '../utils/recordUtils';
 import { cleanWorkoutData } from '../utils/workoutSummary';
 import { isTrashed, photoPaths } from './recordStorage';
+import { cleanEvent, isPersonalEvent } from '../utils/personalEvents';
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const MAX_PHOTO_BYTES = 50 * 1024 * 1024;
@@ -84,11 +85,17 @@ function validateData(category, data) {
 
 function importRow(raw, userId, now) {
   check(object(raw) && typeof raw.id === 'string' && UUID.test(raw.id));
-  check(typeof raw.category_id === 'string' && Object.hasOwn(CATEGORY_MAP, raw.category_id));
+  check(typeof raw.category_id === 'string' && (Object.hasOwn(CATEGORY_MAP, raw.category_id) || isPersonalEvent(raw)));
   check(day(raw.occurred_on) && typeof raw.title === 'string' && !raw.title.includes('\u0000') && object(raw.data));
   check(raw.created_at == null || timestamp(raw.created_at));
   check(raw.weather_fetched_at == null || timestamp(raw.weather_fetched_at));
   const id = raw.id.toLowerCase();
+  if (isPersonalEvent(raw)) {
+    const event = cleanEvent(copyData(raw.data));
+    check(raw.occurred_on === event.date && !raw.amount && !raw.income_amount && !photoPaths(raw).length);
+    return { id, user_id: userId, visibility: 'private', category_id: raw.category_id, title: event.title,
+      occurred_on: event.date, created_at: raw.created_at ?? now, amount: 0, income_amount: 0, data: event };
+  }
   const data = validateData(CATEGORY_MAP[raw.category_id], copyData(raw.data));
   check(data.photos == null || (Array.isArray(data.photos) && data.photos.length <= 3
     && data.photos.every(photo => object(photo) && typeof photo.path === 'string' && photo.path)));
@@ -206,6 +213,7 @@ export function prepareBackup(payload, userId, allRows) {
   const candidates = [];
   const now = new Date().toISOString();
   for (const raw of payload.records) {
+    if (legacy && raw && isPersonalEvent(raw)) continue;
     try { candidates.push(importRow(raw, userId, now)); }
     catch { /* Count malformed or unsupported records as invalid below. */ }
   }

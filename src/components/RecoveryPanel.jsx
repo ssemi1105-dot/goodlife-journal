@@ -1,13 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArchiveRestore, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
+import { EVENT_CATEGORY } from '../utils/personalEvents';
 import { recordDate } from '../utils/recordUtils';
+import ProgressiveRows from './ui/ProgressiveRows';
 import './recovery.css';
 
 function RecordLabel({ row }) {
   return <div className="recovery-label">
     <strong>{row?.title || CATEGORY_MAP[row?.category_id]?.label || '제목 없음'}</strong>
-    <small>{CATEGORY_MAP[row?.category_id]?.label} · {row && recordDate(row)}</small>
+    <small>{row?.category_id === EVENT_CATEGORY ? '개인 일정' : CATEGORY_MAP[row?.category_id]?.label} · {row && recordDate(row)}</small>
   </div>;
 }
 
@@ -131,13 +133,13 @@ export default function RecoveryPanel({ userId, recovery }) {
     </button>
     {open && <section aria-label="휴지통 목록" className="recovery-bin">
       <p>{trash.length ? '영구 삭제하기 전까지 보관합니다. 집계와 백업에서는 제외됩니다.' : '휴지통이 비어 있습니다.'}</p>
-      {trash.map(row => <div key={row.id} className="recovery-item">
+      <ProgressiveRows rows={trash}>{row => <div key={row.id} className="recovery-item">
         <RecordLabel row={row.data?.record} />
         <div className="recovery-actions">
           <button type="button" disabled={busy || Boolean(plan)} onClick={() => changeTrash(row, false)}>복구</button>
           <button type="button" className="recovery-danger" disabled={busy || Boolean(plan)} onClick={() => changeTrash(row, true)}>영구 삭제</button>
         </div>
-      </div>)}
+      </div>}</ProgressiveRows>
       {plan && <p>미리보기를 닫은 뒤 휴지통을 변경할 수 있습니다.</p>}
     </section>}
   </div>;

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { DEFAULT_WEATHER_LOCATION, fetchWeatherForDate, getWeatherTargetDate, isWeatherEnabledCategory, isValidWeatherCode } from '../services/weatherClient';
-import { fetchAllRecords, isTrashed, moveToTrash, persistRecord, photoPaths, removeRecord, restoreFromTrash } from '../services/recordStorage';
+import { fetchAllRecords, isTrashed, moveToTrash, persistRecord, removeRecord, restoreFromTrash } from '../services/recordStorage';
 import { persistWorkoutImport } from '../services/workoutImportStorage';
 import { newestRecordsFirst } from '../utils/recordUtils';
+import { isPersonalEvent } from '../utils/personalEvents';
 
 function deriveWeatherColumns(formData = {}) {
   const weather = formData.weather || {};
@@ -21,28 +22,6 @@ function deriveWeatherColumns(formData = {}) {
   };
 }
 
-async function attachSignedPhotoUrls(records) {
-  const paths = [...new Set(records.flatMap(record => isTrashed(record) ? [] : photoPaths(record)))];
-  const urls = new Map();
-  for (let index = 0; index < paths.length; index += 100) {
-    try {
-      const { data, error } = await supabase.storage.from('record-photos').createSignedUrls(paths.slice(index, index + 100), 3600);
-      if (error) throw error;
-      (data || []).forEach((item) => { if (item.signedUrl) urls.set(item.path, item.signedUrl); });
-    } catch (error) {
-      // A thumbnail failure must not turn a successful record save into a failed save.
-      console.warn('[photos] preview unavailable:', error.message);
-    }
-  }
-  return records.map((record) => {
-    if (isTrashed(record)) return record;
-    const source = Array.isArray(record.data?.photos) ? record.data.photos : [];
-    const photos = source.filter(photo => photo?.path).map(photo => ({ ...photo, signedUrl: urls.get(photo.path) || null }));
-    return { ...record, photoUrl: urls.get(record.data?.photoPath) || photos.find((photo) => photo.signedUrl)?.signedUrl || null,
-      photoUrls: photos.map((photo) => photo.signedUrl).filter(Boolean), data: { ...record.data, photos } };
-  });
-}
-
 function sortRecords(records) {
   return [...records].sort(newestRecordsFirst);
 }
@@ -55,10 +34,12 @@ export function useRecords(userId) {
   const [error, setError] = useState('');
   const activeAccount = useRef(account);
   const pendingLoad = useRef(null);
-  const { records, trash } = useMemo(() => {
+  const ready = state.account === account && Boolean(state.complete);
+  const { records, events, trash } = useMemo(() => {
     const rows = state.account === account ? state.records : [];
     return {
-      records: rows.filter(row => !isTrashed(row)),
+      records: rows.filter(row => !isTrashed(row) && !isPersonalEvent(row)),
+      events: rows.filter(isPersonalEvent),
       trash: rows.filter(isTrashed).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)),
     };
   }, [account, state]);
@@ -76,20 +57,26 @@ export function useRecords(userId) {
     pendingLoad.current = changes;
     setLoading(true);
     setError('');
-    try {
-      const data = await fetchAllRecords(supabase, userId);
-      if (pendingLoad.current !== changes) return;
-      const attached = await attachSignedPhotoUrls(data);
-      if (pendingLoad.current !== changes) return;
-      if (!changes.size) {
-        setState({ account, records: attached });
-        return;
-      }
-      const merged = attached.filter(record => !changes.has(record.id));
+    function merge(data) {
+      if (!changes.size) return data;
+      const merged = data.filter(record => !changes.has(record.id));
       for (const record of changes.values()) {
         if (record) merged.push(record);
       }
-      setState({ account, records: sortRecords(merged) });
+      return sortRecords(merged);
+    }
+    try {
+      // Show recent records promptly. A reload keeps the last complete snapshot
+      // until all pages have arrived. Financial totals never use the preview.
+      const data = await fetchAllRecords(supabase, userId, {
+        isCurrent: () => pendingLoad.current === changes,
+        onFirstPage: account.loaded ? undefined : first => {
+          setState({ account, records: merge(first), complete: false });
+        },
+      });
+      if (pendingLoad.current !== changes) return;
+      account.loaded = true;
+      setState({ account, records: merge(data), complete: true });
     } catch (err) {
       if (pendingLoad.current === changes) setError(err.message || '기록을 불러오지 못했습니다.');
     } finally {
@@ -112,27 +99,18 @@ export function useRecords(userId) {
   function patchState(record, removed = false) {
     if (activeAccount.current !== account || record.user_id !== userId) return;
     pendingLoad.current?.set(record.id, removed ? null : record);
-    setState((current) => ({ account, records: sortRecords([
+    setState((current) => ({ account, complete: current.account === account && current.complete, records: sortRecords([
       ...(removed ? [] : [record]),
       ...(current.account === account ? current.records : []).filter((item) => item.id !== record.id),
     ]) }));
   }
 
-  async function applySavedRecord(record) {
+  // Keep record snapshots free of signed URLs. Mounted thumbnails subscribe to
+  // the per-session photo cache independently of loading or saving these rows.
+  function applySavedRecord(record) {
     if (activeAccount.current !== account || record.user_id !== userId) return;
     patchState(record);
-    if (!photoPaths(record).length) return record;
-
-    // Only decorate the exact object we saved. A new edit, reload or deletion takes precedence.
-    const [preview] = await attachSignedPhotoUrls([record]);
-    if (activeAccount.current !== account) return;
-    const changes = pendingLoad.current;
-    if (changes?.get(record.id) === record) changes.set(record.id, preview);
-    setState(current => {
-      if (current.account !== account || !current.records.includes(record)) return current;
-      return { account, records: current.records.map(item => item === record ? preview : item) };
-    });
-    return preview;
+    return record;
   }
 
   async function writeRecord(operation) {
@@ -178,7 +156,7 @@ export function useRecords(userId) {
 
   async function snapshot() {
     if (!userId || activeAccount.current !== account) throw new Error('다시 로그인해주세요.');
-    const data = await fetchAllRecords(supabase, userId);
+    const data = await fetchAllRecords(supabase, userId, { isCurrent: () => activeAccount.current === account });
     if (activeAccount.current !== account) throw new Error('사용자가 변경되었습니다. 다시 시도해주세요.');
     return data;
   }
@@ -239,5 +217,5 @@ export function useRecords(userId) {
   }
 
   const recovery = { trash, recoverRecord, purgeRecord, previewBackup, importBackup };
-  return { records, recovery, loading, error, saveRecord, deleteRecord, importWorkout, exportRecords, reloadRecords: loadRecords, backfillMissingWeather };
+  return { records, events, recovery, ready, loading, error, saveRecord, deleteRecord, importWorkout, exportRecords, reloadRecords: loadRecords, backfillMissingWeather };
 }

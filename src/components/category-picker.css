@@ -1,0 +1,155 @@
+.quick-add-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: grid;
+  place-items: end center;
+  background: rgb(12 22 38 / 38%);
+  overscroll-behavior: contain;
+}
+
+.quick-add-sheet {
+  width: min(100%, 520px);
+  height: min(84vh, 696px);
+  height: min(84dvh, 696px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 26px 26px 0 0;
+  padding: 10px 0 0;
+  box-shadow: 0 -4px 48px rgb(12 22 38 / 12%);
+  overflow: hidden;
+}
+
+.quick-add-sheet > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 12px 6px 20px;
+}
+
+.quick-add-sheet > header h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.quick-add-sheet button {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  border: 0;
+  background: transparent;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 13px;
+  touch-action: manipulation;
+}
+
+.quick-add-sheet:focus { outline: none; }
+.journal-ui .quick-add-sheet button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.quick-add-search {
+  display: flex;
+  align-items: center;
+  margin: 0 16px 4px;
+  padding-left: 14px;
+  color: var(--text-muted);
+  background: var(--surface-pressed);
+  border-radius: 14px;
+}
+
+.quick-add-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.quick-add-search > svg { flex: none; }
+.quick-add-search input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 8px;
+  border: 0;
+  font-size: 16px;
+  background: none;
+  color: var(--text);
+}
+
+.quick-add-search input:focus { outline: none; box-shadow: none; }
+.quick-add-search input::placeholder { font-size: 14px; color: var(--muted); }
+.quick-add-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px calc(16px + env(safe-area-inset-bottom));
+  scroll-padding-block: 8px;
+}
+.quick-add-scroll h3 {
+  font-size: 14px;
+  margin: 16px 8px 8px;
+}
+.quick-add-scroll > section + section {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.quick-add-scroll p {
+  color: var(--text-muted);
+  margin: 0;
+  padding: 36px 12px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.quick-add-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.quick-add-grid .category-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-width: 0;
+  min-height: 80px;
+  padding: 7px 1px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+  transform: none;
+  transition: background .12s ease;
+  will-change: auto;
+}
+.quick-add-grid .category-tile strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.quick-add-sheet button:active { background: var(--accent-soft); }
+@media (hover: hover) {
+  .quick-add-sheet button:hover { background: var(--surface-pressed); }
+}
+@media (max-width: 359px) {
+  .quick-add-scroll { padding-inline: 8px; }
+  .quick-add-grid .category-tile strong { font-size: 12px; }
+}
+@media (min-width: 600px) {
+  .quick-add-backdrop { place-items: center; }
+  .quick-add-sheet { border-radius: 26px; }
+}
+@media (max-height: 480px) {
+  .quick-add-sheet { height: calc(100dvh - 12px); }
+}

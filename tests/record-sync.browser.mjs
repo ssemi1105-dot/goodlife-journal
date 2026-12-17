@@ -7,7 +7,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
 const api = 'https://record-sync.invalid';
 const key = 'record-sync-fixture-only';
 const server = await createServer({
-  envFile: false, logLevel: 'silent', server: { host: '127.0.0.1', port: 5197, strictPort: false },
+  envFile: false, logLevel: 'silent', server: { hmr: false, host: '127.0.0.1', port: 5197, strictPort: false },
   define: {
     'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(api),
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(key),
@@ -24,10 +24,10 @@ const photo = row('photo', 1, '사진');
 photo.data.photos = [{ path: 'A/photo/sample.jpg' }];
 const db = new Map([photo, row('edit', 2, '수정 전'), row('remove', 3, '삭제 전'), row('b', 4, '다른 계정', 'B')]
   .map(record => [record.id, record]));
-const signPath = '/storage/v1/object/sign/record-photos';
 const errors = [];
 const deletedPhotos = [];
-let browser, signGate;
+let browser, readGate, secondPage;
+const ranges = [];
 try {
   await server.listen();
   const base = server.resolvedUrls.local[0];
@@ -51,11 +51,6 @@ try {
       deletedPhotos.push(...request.postDataJSON().prefixes);
       return route.fulfill({ json: [] });
     }
-    if (url.pathname === signPath) {
-      // The SELECT snapshot is already in the hook. Hold all sign requests, including StrictMode repeats.
-      await signGate.promise;
-      return route.fulfill({ json: request.postDataJSON().paths.map(path => ({ path, signedURL: '/mock/' + path })) });
-    }
     if (url.pathname === '/rest/v1/records') {
       const eq = name => url.searchParams.get(name)?.replace(/^eq\./, '');
       const id = eq('id');
@@ -64,7 +59,16 @@ try {
         && (!eq('updated_at') || eq('updated_at') === record.updated_at);
       const matches = [...db.values()].filter(match);
       if (request.method() === 'GET') {
-        return route.fulfill({ json: matches, headers: { 'Content-Range': `0-0/${matches.length}`,
+        // Hold the real SELECT snapshot. A list with no mounted previews must make no storage requests.
+        const offset = Number(url.searchParams.get('offset') || 0);
+        const limit = Number(url.searchParams.get('limit') || matches.length);
+        const snapshot = structuredClone(matches.slice(offset, offset + limit));
+        if (secondPage && !id && eq('user_id') === 'A') {
+          ranges.push([offset, limit, url.searchParams.get('order')]);
+          if (offset === 40) await secondPage.promise;
+        }
+        if (eq('user_id') === 'A' && !id) await readGate.promise;
+        return route.fulfill({ json: snapshot, headers: { 'Content-Range': `0-0/${matches.length}`,
           'Access-Control-Expose-Headers': 'Content-Range' } });
       }
       if (request.method() === 'POST') {
@@ -87,7 +91,11 @@ try {
     return route.fulfill({ status: 400, json: { message: 'Unexpected mock request' } });
   });
 
-  const waitForSign = () => page.waitForRequest(request => request.url() === api + signPath && request.method() === 'POST');
+  const waitForRead = () => page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return request.method() === 'GET' && url.pathname === '/rest/v1/records'
+      && url.searchParams.get('user_id') === 'eq.A' && !url.searchParams.has('id');
+  });
   async function checkRows(owner, expected) {
     await page.waitForFunction(user => {
       const state = JSON.parse(document.querySelector('[data-testid="hook-state"]').textContent);
@@ -99,22 +107,22 @@ try {
     assert.deepEqual(await page.evaluate(() => window.recordSync.rows), expected);
   }
 
-  signGate = Promise.withResolvers();
-  await Promise.all([waitForSign(), page.goto(base + 'tests/ui.html?hooks')]);
+  readGate = Promise.withResolvers();
+  await Promise.all([waitForRead(), page.goto(base + 'tests/ui.html?hooks')]);
   await page.evaluate(() => window.recordSync.add());
   await page.waitForFunction(() => window.recordSync.rows.some(([id]) => id === 'new'));
-  signGate.resolve();
+  readGate.resolve();
   await checkRows('A', [['new', '신규'], ['remove', '삭제 전'], ['edit', '수정 전'], ['photo', '사진']]);
 
   // A remote change to an untouched row must also survive the merge.
   photo.title = photo.data.title = '서버 변경';
-  signGate = Promise.withResolvers();
-  const editing = waitForSign();
+  readGate = Promise.withResolvers();
+  const editing = waitForRead();
   const refresh = page.evaluate(() => window.recordSync.reload());
   await editing;
   await page.evaluate(() => window.recordSync.edit('edit', '수정 후'));
   await page.evaluate(() => window.recordSync.remove('remove'));
-  signGate.resolve();
+  readGate.resolve();
   await refresh;
   await checkRows('A', [['new', '신규'], ['edit', '수정 후'], ['photo', '서버 변경']]);
 
@@ -123,45 +131,64 @@ try {
   newer.updated_at = '2027-01-01T00:00:00.000Z';
   newer.data.photos = [{ path: 'A/edit/new.jpg' }];
   db.set(newer.id, newer);
-  signGate = Promise.withResolvers();
-  const reloading = waitForSign();
+  readGate = Promise.withResolvers();
+  const reloading = waitForRead();
   const conflict = await page.evaluate(() => window.recordSync.remove('edit').catch(error => error.code));
   assert.equal(conflict, 'RECORD_CONFLICT');
   assert.equal(db.get('edit'), newer);
   await reloading;
-  signGate.resolve();
+  readGate.resolve();
   await checkRows('A', [['new', '신규'], ['edit', '다른 화면에서 수정'], ['photo', '서버 변경']]);
   assert.deepEqual(deletedPhotos, []);
 
-  // A late preview after a successful edit must not recreate an already deleted row.
-  signGate = Promise.withResolvers();
-  const signing = waitForSign();
-  const saving = page.evaluate(() => window.recordSync.edit('edit', '미리보기 대기'));
-  await signing;
-  await page.waitForFunction(() => window.recordSync.rows.some(([, title]) => title === '미리보기 대기'));
+  // Saving and trashing a record must work without signing its private photo.
+  await page.evaluate(() => window.recordSync.edit('edit', '수정된 사진 기록'));
+  await page.waitForFunction(() => window.recordSync.rows.some(([, title]) => title === '수정된 사진 기록'));
   await page.evaluate(() => window.recordSync.remove('edit'));
-  signGate.resolve();
-  await saving;
   await checkRows('A', [['new', '신규'], ['photo', '서버 변경']]);
   assert.deepEqual(deletedPhotos, []);
   assert.equal(db.get('edit').category_id, '__trash');
   assert.deepEqual(db.get('edit').data.record.data.photos, [{ path: 'A/edit/new.jpg' }]);
 
-  signGate = Promise.withResolvers();
-  const switching = waitForSign();
+  readGate = Promise.withResolvers();
+  const switching = waitForRead();
   const lateA = page.evaluate(() => window.recordSync.reload());
   await switching;
   await page.getByRole('button', { name: 'Account B' }).tap();
   await page.waitForFunction(() => window.recordSync.rows.some(([id]) => id === 'b'));
   await checkRows('B', [['b', '다른 계정']]);
-  signGate.resolve();
+  readGate.resolve();
   await lateA;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await checkRows('B', [['b', '다른 계정']]);
+
+  // A real initial read is short. Hold page two while a visible record is edited.
+  db.clear();
+  for (let i = 1201; i >= 1; i--) {
+    const item = row(String(i).padStart(4, '0'), 3, '메모 ' + i);
+    db.set(item.id, item);
+  }
+  db.set('0000', { ...row('0000', 1, '휴지통'), category_id: '__trash' });
+  secondPage = Promise.withResolvers();
+  await page.reload();
+  await page.waitForFunction(() => window.recordSync?.rows.length === 40);
+  const firstPage = await page.evaluate(() => ({ ready: window.recordSync.ready, first: window.recordSync.rows[0] }));
+  assert.deepEqual(firstPage, { ready: false, first: ['1201', '메모 1201'] });
+  await page.evaluate(() => window.recordSync.edit('1201', '첫 페이지에서 수정'));
+  secondPage.resolve();
+  await page.waitForFunction(() => window.recordSync.ready && window.recordSync.rows.length === 1201);
+  assert.equal(await page.evaluate(() => window.recordSync.rows[0][1]), '첫 페이지에서 수정');
+  assert.ok(ranges.every(([, , order]) => order === 'occurred_on.desc,created_at.desc,id.desc'));
+  assert.deepEqual(ranges.slice(-4).map(([start, limit]) => [start, limit]), [[0, 40], [40, 500], [540, 500], [1040, 500]]);
+  const exported = await page.evaluate(() => window.recordSync.exportRows().then(rows => rows.map(item => item.id)));
+  assert.equal(new Set(exported).size, 1201);
+  assert.ok(!exported.includes('0000'));
+  assert.deepEqual(ranges.slice(-3).map(([start, limit]) => [start, limit]), [[0, 500], [500, 500], [1000, 500]]);
   assert.deepEqual(errors, []);
-  console.log('Record sync passed: delayed signed URLs, add, edit, delete, conflict refresh and account switch (mock API only).');
+  console.log('Record sync passed: delayed record snapshots, no eager signing, add, edit, delete, conflict refresh and account switch (mock API only).');
 } finally {
-  signGate?.resolve();
+  readGate?.resolve();
+  secondPage?.resolve();
   await browser?.close();
   await server.close();
 }

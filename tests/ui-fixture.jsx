@@ -30,6 +30,8 @@ function HooksFixture() {
     };
     window.recordSync = {
       rows: records.records.map(row => [row.id, row.title]),
+      ready: records.ready,
+      exportRows: records.exportRecords,
       reload: records.reloadRecords,
       add: () => records.saveRecord('idea', { date: '2026-10-05', title: '신규' }, null, 'new'),
       edit(id, title) {

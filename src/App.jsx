@@ -1,25 +1,46 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AuthScreen from './components/AuthScreen';
 import AuthRecovery from './components/AuthRecovery';
-import CategoryView from './components/CategoryView';
+import CategoryPicker from './components/CategoryPicker';
+import SearchModal from './components/SearchModal';
+import { RecordPhotoProvider } from './hooks/useRecordPhoto.jsx';
 import Dashboard from './components/Dashboard';
 import CategoryBrowser from './components/CategoryBrowser';
-import { House, LayoutGrid, Settings } from 'lucide-react';
+import { CalendarDays, House, LayoutGrid, Plus, Settings } from 'lucide-react';
+import { isReminderDay, recordDateSeed } from './utils/calendarDates';
+import { EVENT_CATEGORY } from './utils/personalEvents';
 import { KpassMonthModal } from './components/KpassRecords';
 import { WorkoutMonthModal } from './components/WorkoutRecords';
-import RecordDetailModal from './components/RecordDetailModal';
-import RecordModal from './components/RecordModal';
-import SettingsScreen from './components/SettingsScreen';
-import { CATEGORIES, CATEGORY_ICONS, CATEGORY_MAP, getCategoryThemeStyle } from './data/categoryDefinitions';
+import { CATEGORIES, CATEGORY_MAP } from './data/categoryDefinitions';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useAuth } from './hooks/useAuth';
 import { useRecords } from './hooks/useRecords';
 import { runTactileTransition } from './utils/tactileTransition';
-import { deriveRecordColumns, getInvestmentAssetKey, validateInvestmentLedger } from './utils/recordUtils';
+import { deriveRecordColumns, getInvestmentAssetKey, todayIso, validateInvestmentLedger } from './utils/recordUtils';
 import { MIKAN_URL } from './lib/externalLinks';
 
 const EMPTY_FILTERS = { query: '', dateFrom: '', dateTo: '', minAmount: '', maxAmount: '', minRating: '' };
 const APP_HISTORY_KEY = 'goodlifeNavigation';
+// A mobile connection can drop after the home screen has loaded, or an older
+// tab can request a file from a previous deployment. Keep navigation usable.
+function lazyScreen(load) {
+  return lazy(() => load().catch(() => ({ default: ScreenUnavailable })));
+}
+
+function ScreenUnavailable() {
+  return <div className="sync-error" role="alert">
+    화면을 불러오지 못했습니다. 연결을 확인하고 새로고침해주세요.
+    <button type="button" onClick={() => window.history.back()}>뒤로</button>
+    <button type="button" onClick={() => window.location.reload()}>새로고침</button>
+  </div>;
+}
+
+const CategoryView = lazyScreen(() => import('./components/CategoryView'));
+const CalendarScreen = lazyScreen(() => import('./components/CalendarScreen'));
+const UpcomingEvents = lazyScreen(() => import('./components/UpcomingEvents'));
+const SettingsScreen = lazyScreen(() => import('./components/SettingsScreen'));
+const RecordDetailModal = lazyScreen(() => import('./components/RecordDetailModal'));
+const RecordModal = lazyScreen(() => import('./components/RecordModal'));
 const EnglishTutor = lazy(() => import('./components/EnglishTutor'));
 const JapaneseTutor = lazy(() => import('./components/JapaneseTutor'));
 
@@ -53,14 +74,6 @@ const REMINDER_DEFINITIONS = [
   },
 ];
 
-function todayLocalIso() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 function reminderDismissKey(reminderId, date) {
   return `${reminderId}-${date}`;
 }
@@ -84,35 +97,6 @@ function ReminderPrompt({ reminder, onRegister, onDismiss }) {
   );
 }
 
-function CategoryPicker({ settings, onSelect, onClose }) {
-  const categories = settings.category_order
-    .map((id) => CATEGORY_MAP[id])
-    .filter(Boolean)
-    .filter((category) => !settings.hidden_categories.includes(category.id));
-
-  return (
-    <div className="modal-backdrop">
-      <section className="picker-panel" data-transition-surface="picker-surface" style={{ viewTransitionName: 'picker-surface' }}>
-        <header className="modal-header">
-          <div>
-            <p className="eyebrow">New record</p>
-            <h2>카테고리 선택</h2>
-          </div>
-          <button className="icon-button" onClick={onClose}>×</button>
-        </header>
-        <div className="category-grid">
-          {categories.map((category) => (
-            <button className="category-tile" style={getCategoryThemeStyle(category.id)} key={category.id} onClick={(event) => onSelect(category.id, event.currentTarget)}>
-              <span className="tile-icon">{CATEGORY_ICONS[category.id]}</span>
-              <strong>{category.label}</strong>
-            </button>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
-
 export default function App() {
   const auth = useAuth();
   if (auth.loading) return <div className="loading-screen" role="status">불러오는 중</div>;
@@ -120,7 +104,7 @@ export default function App() {
   if (!auth.session) {
     return <AuthScreen configured={auth.configured} onSignIn={auth.signIn} onSignUp={auth.signUp} />;
   }
-  return <Journal key={auth.userId} auth={auth} />;
+  return <RecordPhotoProvider key={auth.userId} userId={auth.userId}><Journal auth={auth} /></RecordPhotoProvider>;
 }
 
 function Journal({ auth }) {
@@ -128,8 +112,16 @@ function Journal({ auth }) {
   const [navigationId] = useState(() => crypto.randomUUID());
   const active = useRef(false);
   const formSeeds = useRef(new Map());
-  const { records, recovery, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
+  const { records, events = [], recovery, ready: recordsReady = true, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
   const [view, setView] = useState('home');
+  const [today, setToday] = useState(todayIso);
+  const summaryReady = recordsReady && !settingsLoading && !settingsError;
+  const [selectedDate, setSelectedDate] = useState(null);
+  const calendarDate = selectedDate || today;
+  const [eventEditor, setEventEditor] = useState(null);
+  const [upcomingOpen, setUpcomingOpen] = useState(false);
+  const eventsRef = useRef(events);
+  useLayoutEffect(() => { eventsRef.current = events; }, [events]);
   const [activeCategory, setActiveCategory] = useState(null);
   const [modalCategory, setModalCategory] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
@@ -139,17 +131,38 @@ function Journal({ auth }) {
   const [viewingWorkoutMonth, setViewingWorkoutMonth] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
   const [categoryBrowser, setCategoryBrowser] = useState(null);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Keep personal search terms out of URLs and history entries, including on account changes.
+  const searchFilters = useRef(new Map());
+  const scope = view === 'category' ? activeCategory : 'home';
+  const filters = searchFilters.current.get(scope) || EMPTY_FILTERS;
+  const searchRecords = useMemo(() => searchOpen && activeCategory
+    ? records.filter(row => row.category_id === activeCategory) : records, [searchOpen, activeCategory, records]);
   const recordsRef = useRef(records);
-  const today = todayLocalIso();
-  const todayDay = Number(today.slice(-2));
+
+  useEffect(() => {
+    let timer;
+    function refreshDay() {
+      setToday(todayIso());
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 50);
+      clearTimeout(timer);
+      timer = setTimeout(refreshDay, midnight.getTime() - Date.now());
+    }
+    refreshDay();
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, []);
 
   useEffect(() => {
     recordsRef.current = records;
   }, [records]);
 
   function applyNavigationState(navigationState) {
-    const nextView = ['home', 'category', 'settings', 'tutor', 'japanese-tutor'].includes(navigationState?.view)
+    const nextView = ['home', 'calendar', 'category', 'settings', 'tutor', 'japanese-tutor'].includes(navigationState?.view)
       ? navigationState.view
       : 'home';
     const nextLayer = navigationState?.layer || '';
@@ -158,13 +171,18 @@ function Journal({ auth }) {
       : null;
 
     setView(nextView);
+    setUpcomingOpen(nextView === 'home' && nextLayer === 'upcoming');
+    const event = eventsRef.current.find(item => item.id === navigationState?.recordId);
+    setEventEditor(nextView === 'calendar' && nextLayer === 'event' && (!navigationState.recordId || event)
+      ? { event, draftId: event?.id || crypto.randomUUID() } : null);
     setActiveCategory(nextView === 'category' ? navigationState?.activeCategory || null : null);
+    setSearchOpen(nextLayer === 'search' || Boolean(navigationState?.fromSearch));
     setShowPicker(nextLayer === 'picker');
     setCategoryBrowser(nextLayer === 'categories' ? navigationState.categoryMode || 'all' : null);
     setViewingRecord(nextLayer === 'record' ? targetRecord : null);
     setViewingKpassMonth(nextLayer === 'kpass-month' ? navigationState?.kpassMonth || null : null);
     setViewingWorkoutMonth(nextLayer === 'workout-month' ? navigationState?.workoutMonth || null : null);
-    setModalCategory(nextLayer === 'form' ? navigationState?.modalCategory || null : null);
+    setModalCategory(nextLayer === 'form' && (!navigationState.recordId || targetRecord) ? navigationState?.modalCategory || null : null);
     setEditingRecord(nextLayer === 'form' ? targetRecord : null);
     setModalInitialData(nextLayer === 'form' ? formSeeds.current.get(navigationState.seedId) || null : null);
   }
@@ -181,6 +199,7 @@ function Journal({ auth }) {
       layer: navigationState.layer || '',
       modalCategory: navigationState.modalCategory || null,
       recordId: navigationState.recordId || null,
+      fromSearch: Boolean(navigationState.fromSearch),
       seedId,
       kpassMonth: navigationState.kpassMonth || null,
       workoutMonth: navigationState.workoutMonth || null,
@@ -211,6 +230,21 @@ function Journal({ auth }) {
   function navigateToView(nextView) {
     if (view === nextView && !categoryBrowser && !showPicker && !viewingRecord && !viewingKpassMonth && !viewingWorkoutMonth && !modalCategory) return;
     setNavigationState({ view: nextView }, { replace: Boolean(categoryBrowser) });
+  }
+
+  function openToday() {
+    setSelectedDate(null);
+    navigateToView('calendar');
+  }
+
+  async function writeEvent(data) {
+    const entry = window.history.state;
+    const { event, draftId } = eventEditor;
+    if (data) await saveRecord(EVENT_CATEGORY, data, event, draftId);
+    else await deleteRecord(event);
+    if (!active.current || entry !== window.history.state) return;
+    if (data && (calendarDate < data.date || calendarDate > data.endDate)) setSelectedDate(data.date);
+    navigateBack(currentBaseNavigation());
   }
 
   function browseCategories(mode = 'all') {
@@ -262,11 +296,11 @@ function Journal({ auth }) {
     const dismissed = reminderSettings.dismissed || {};
     return REMINDER_DEFINITIONS.find((reminder) => {
       const config = reminderSettings[reminder.id] || {};
-      if (!config.enabled || Number(config.day) !== todayDay) return false;
+      if (!config.enabled || !isReminderDay(config.day, today)) return false;
       if (dismissed[reminderDismissKey(reminder.id, today)]) return false;
       return !records.some((record) => record.category_id === reminder.categoryId && record.occurred_on === today);
     });
-  }, [normalizedSettings.reminder_settings, records, today, todayDay]);
+  }, [normalizedSettings.reminder_settings, records, today]);
 
   const workMealRestaurantSuggestions = useMemo(() => {
     const restaurantStats = new Map();
@@ -319,11 +353,16 @@ function Journal({ auth }) {
     });
   }
 
+  function openSearch() {
+    setNavigationState({ ...currentBaseNavigation(), layer: 'search' });
+  }
+
   function openRecord(record, sourceElement) {
     return runTactileTransition(sourceElement, 'record-surface', () => {
       setNavigationState({
         ...currentBaseNavigation(),
         layer: 'record',
+        fromSearch: searchOpen,
         recordId: record.id,
       });
     });
@@ -333,6 +372,7 @@ function Journal({ auth }) {
     setNavigationState({
       ...currentBaseNavigation(),
       layer: 'form',
+      fromSearch: searchOpen,
       modalCategory: record.category_id,
       recordId: record.id,
     });
@@ -354,7 +394,8 @@ function Journal({ auth }) {
   }
 
   async function registerFromReminder(reminder) {
-    if (await dismissReminder(reminder)) openAdd(reminder.categoryId, reminder.makeInitialData(today, todayDay));
+    const day = normalizedSettings.reminder_settings[reminder.id].day;
+    if (await dismissReminder(reminder)) openAdd(reminder.categoryId, reminder.makeInitialData(today, day));
   }
 
   async function updateRecordData(id, data) {
@@ -374,7 +415,7 @@ function Journal({ auth }) {
   async function saveRecordWithRules(categoryId, formData, existingRecord = null, draftId = null) {
     if (categoryId === 'annual_leave' && formData.recordType === 'grant') {
       const year = String(formData.year || new Date().getFullYear());
-      const existingGrant = records.find((record) => (
+      const existingGrant = (recordsReady ? records : await exportRecords()).find((record) => (
         record.category_id === 'annual_leave'
         && record.id !== existingRecord?.id
         && record.data?.recordType === 'grant'
@@ -426,10 +467,16 @@ function Journal({ auth }) {
       {view === 'home' && (
         <Dashboard
           profile={auth.profile}
+          today={today}
+          onOpenCalendar={openToday}
+          onUpcoming={() => setNavigationState({ view: 'home', layer: 'upcoming' })}
+          hasTodayEvent={events.some(({ data }) => data?.date <= today && (data.endDate || data.date) >= today)}
+          homePriority={normalizedSettings.finance_modes?.__home_priority}
           records={records}
           settings={normalizedSettings}
           filters={filters}
-          onFiltersChange={setFilters}
+          onSearch={openSearch}
+          recordsReady={summaryReady}
           onOpenCategory={openCategory}
           onAdd={openAdd}
           onOpenRecord={openRecord}
@@ -442,7 +489,19 @@ function Journal({ auth }) {
         />
       )}
 
-      {view === 'home' && !settingsLoading && !settingsError && dueReminder && (
+      {upcomingOpen && (
+        <Suspense fallback={<div className="sync-indicator" role="status">일정 확인 중…</div>}>
+          <UpcomingEvents records={records} events={events} settings={normalizedSettings} today={today}
+            ready={summaryReady}
+            onClose={() => navigateBack(currentBaseNavigation())}
+            onSelect={date => {
+              setSelectedDate(date);
+              setNavigationState({ view: 'calendar' }, { replace: true });
+            }} />
+        </Suspense>
+      )}
+
+      {view === 'home' && summaryReady && dueReminder && (
         <ReminderPrompt
           reminder={dueReminder}
           onRegister={() => registerFromReminder(dueReminder)}
@@ -450,43 +509,72 @@ function Journal({ auth }) {
         />
       )}
 
+      {view === 'calendar' && (
+        <Suspense fallback={<main className="screen" role="status">캘린더 불러오는 중…</main>}>
+          <CalendarScreen
+            date={calendarDate} today={today} onSelect={setSelectedDate}
+            records={records} events={events} settings={normalizedSettings}
+            ready={summaryReady}
+            onOpen={openRecord} onEdit={openEdit} onDelete={confirmDelete}
+            onAdd={source => openAdd(null, null, source)}
+            onRegister={categoryId => openAdd(categoryId, {
+              ...recordDateSeed(categoryId, calendarDate),
+              ...(categoryId === 'subscription' ? { billingDay: String(normalizedSettings.reminder_settings.subscription.day) } : {}),
+            })}
+            editor={eventEditor}
+            onEvent={event => setNavigationState({ view: 'calendar', layer: 'event', recordId: event?.id })}
+            onSaveEvent={writeEvent}
+            onClose={() => navigateBack(currentBaseNavigation())}
+          />
+        </Suspense>
+      )}
+
       {view === 'category' && activeCategory && (
-        <CategoryView
-          key={`${auth.userId}:${activeCategory}`}
-          onImportWorkout={importWorkout}
-          categoryId={activeCategory}
-          records={records}
-          onBack={() => navigateBack({ view: 'home' })}
-          onAdd={openAdd}
-          onOpenRecord={openRecord}
-          onEdit={openEdit}
-          onDelete={confirmDelete}
-          onUpdateRecord={updateRecordData}
-          onOpenKpassMonth={(month) => setNavigationState({ ...currentBaseNavigation(), layer: 'kpass-month', kpassMonth: month })}
-          onOpenWorkoutMonth={(month) => setNavigationState({ ...currentBaseNavigation(), layer: 'workout-month', workoutMonth: month })}
-          quotesPaused={Boolean(modalCategory || viewingRecord || categoryBrowser)}
-        />
+        <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
+          <CategoryView
+            key={`${auth.userId}:${activeCategory}`}
+            onImportWorkout={importWorkout}
+            categoryId={activeCategory}
+            onSearch={openSearch}
+            filters={filters}
+            recordsReady={recordsReady}
+            records={records}
+            onBack={() => navigateBack({ view: 'home' })}
+            onAdd={openAdd}
+            onOpenRecord={openRecord}
+            onEdit={openEdit}
+            onDelete={confirmDelete}
+            onUpdateRecord={updateRecordData}
+            onOpenKpassMonth={(month) => setNavigationState({ ...currentBaseNavigation(), layer: 'kpass-month', kpassMonth: month })}
+            onOpenWorkoutMonth={(month) => setNavigationState({ ...currentBaseNavigation(), layer: 'workout-month', workoutMonth: month })}
+            quotesPaused={Boolean(modalCategory || viewingRecord || categoryBrowser || searchOpen)}
+          />
+        </Suspense>
       )}
 
       {view === 'settings' && (
-        <SettingsScreen
-          userId={auth.userId}
-          profile={auth.profile}
-          settings={normalizedSettings}
-          records={records}
-          isOwner={auth.isOwner}
-          settingsLoading={settingsLoading}
-          settingsError={settingsError}
-          saving={saving}
-          saveError={saveError}
-          onSaveSettings={saveSettings}
-          onUpdateProfile={auth.updateProfile}
-          onSignOut={auth.signOut}
-          onBack={() => navigateBack({ view: 'home' })}
-          onBackfillWeather={backfillMissingWeather}
-          onExportRecords={exportRecords}
-          recovery={recovery}
-        />
+        <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
+          <SettingsScreen
+            userId={auth.userId}
+            events={events}
+            profile={auth.profile}
+            settings={normalizedSettings}
+            records={records}
+            isOwner={auth.isOwner}
+            settingsLoading={settingsLoading}
+            settingsError={settingsError}
+            saving={saving}
+            saveError={saveError}
+            onSaveSettings={saveSettings}
+            onUpdateProfile={auth.updateProfile}
+            onSignOut={auth.signOut}
+            onBack={() => navigateBack({ view: 'home' })}
+            onBackfillWeather={backfillMissingWeather}
+            onExportRecords={exportRecords}
+            recovery={recovery}
+            recordsReady={recordsReady}
+          />
+        </Suspense>
       )}
 
       {view === 'tutor' && (
@@ -506,26 +594,50 @@ function Journal({ auth }) {
       {view !== 'settings' && !recordsError && !settingsError && saveError && <div className="sync-error" role="alert">{saveError}<button type="button" onClick={reloadSettings}>다시 확인</button></div>}
 
       {!['tutor', 'japanese-tutor'].includes(view) && <nav className="bottom-nav" aria-label="하단 내비게이션">
-        <button type="button" className={view === 'home' ? 'is-active' : ''} onClick={() => navigateToView('home')}>
-          <House size={23} aria-hidden="true" />
+        <button type="button" aria-current={view === 'home' ? 'page' : undefined} className={view === 'home' ? 'is-active' : ''} onClick={() => navigateToView('home')}>
+          <House size={23} fill={view === 'home' ? 'currentColor' : 'none'} aria-hidden="true" />
           <span>홈</span>
         </button>
-        <button type="button" aria-haspopup="dialog" aria-expanded={Boolean(categoryBrowser)} onClick={() => browseCategories('all')}><LayoutGrid size={23} aria-hidden="true" /><span>전체 카테고리</span></button>
-        <button type="button" className={view === 'settings' ? 'is-active' : ''} onClick={() => navigateToView('settings')}>
+        <button type="button" aria-current={view === 'calendar' ? 'page' : undefined} className={view === 'calendar' ? 'is-active' : ''} onClick={() => navigateToView('calendar')}>
+          <CalendarDays size={23} aria-hidden="true" /><span>캘린더</span>
+        </button>
+        <button type="button" className="quick-add-nav" aria-label="빠른 추가" aria-haspopup="dialog" aria-expanded={showPicker}
+          onClick={event => openAdd(null, null, event.currentTarget)}>
+          <Plus size={42} aria-hidden="true" />
+        </button>
+        <button type="button" aria-label="전체 카테고리" className={view === 'category' ? 'is-active' : ''} aria-haspopup="dialog" aria-expanded={Boolean(categoryBrowser)} onClick={() => browseCategories('all')}><LayoutGrid size={23} aria-hidden="true" /><span>카테고리</span></button>
+        <button type="button" aria-current={view === 'settings' ? 'page' : undefined} className={view === 'settings' ? 'is-active' : ''} onClick={() => navigateToView('settings')}>
           <Settings size={23} aria-hidden="true" />
           <span>설정</span>
         </button>
       </nav>}
 
-      {categoryBrowser && <CategoryBrowser mode={categoryBrowser} settings={normalizedSettings} records={records}
+      {categoryBrowser && <CategoryBrowser mode={categoryBrowser} settings={normalizedSettings} records={records} recordsReady={recordsReady}
         onClose={() => navigateBack(currentBaseNavigation())} onOpenCategory={openCategory} onManage={manageCategories}
         onOpenTutor={() => navigateToView('tutor')} japaneseTutorUrl={MIKAN_URL} />}
 
+      {searchOpen && (
+        <SearchModal
+          key={scope}
+          title={activeCategory ? CATEGORY_MAP[activeCategory].label + ' 검색' : '전체 기록 검색'}
+          records={searchRecords}
+          recordsReady={recordsReady}
+          initialFilters={filters}
+          onFiltersChange={value => searchFilters.current.set(scope, value)}
+          covered={Boolean(viewingRecord || modalCategory)}
+          onClose={() => navigateBack(currentBaseNavigation())}
+          onOpen={openRecord}
+          onEdit={openEdit}
+          onDelete={confirmDelete}
+        />
+      )}
+
       {showPicker && (
         <CategoryPicker
+          records={records}
           settings={normalizedSettings}
           onClose={() => navigateBack(currentBaseNavigation())}
-          onSelect={(categoryId, sourceElement) => openAdd(categoryId, null, sourceElement)}
+          onSelect={(categoryId, sourceElement) => openAdd(categoryId, view === 'calendar' ? recordDateSeed(categoryId, calendarDate) : null, sourceElement)}
         />
       )}
 
@@ -548,27 +660,31 @@ function Journal({ auth }) {
       )}
 
       {viewingRecord && (
-        <RecordDetailModal
-          record={viewingRecord}
-          onClose={() => navigateBack(currentBaseNavigation())}
-          onEdit={openEdit}
-          onDelete={confirmDelete}
-        />
+        <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
+          <RecordDetailModal
+            record={viewingRecord}
+            onClose={() => navigateBack(currentBaseNavigation())}
+            onEdit={openEdit}
+            onDelete={confirmDelete}
+          />
+        </Suspense>
       )}
 
       {modalCategory && (
-        <RecordModal
-          key={`${auth.userId}:${modalCategory}:${editingRecord?.id || 'new'}`}
-          userId={auth.userId}
-          onImportWorkout={importWorkout}
-          categoryId={modalCategory}
-          record={editingRecord}
-          initialData={modalInitialData}
-          investmentRecords={modalCategory === 'investment' ? records : undefined}
-          fieldSuggestions={modalCategory === 'workMeal' ? { restaurant: workMealRestaurantSuggestions } : {}}
-          onClose={() => navigateBack(currentBaseNavigation())}
-          onSave={saveRecordWithRules}
-        />
+        <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
+          <RecordModal
+            key={`${auth.userId}:${modalCategory}:${editingRecord?.id || 'new'}`}
+            userId={auth.userId}
+            onImportWorkout={importWorkout}
+            categoryId={modalCategory}
+            record={editingRecord}
+            initialData={modalInitialData}
+            investmentRecords={modalCategory === 'investment' ? records : undefined}
+            fieldSuggestions={modalCategory === 'workMeal' ? { restaurant: workMealRestaurantSuggestions } : {}}
+            onClose={() => navigateBack(currentBaseNavigation())}
+            onSave={saveRecordWithRules}
+          />
+        </Suspense>
       )}
     </div>
   );

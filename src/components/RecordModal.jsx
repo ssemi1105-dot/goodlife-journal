@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import FieldInput from './FieldInput';
+import CategoryIcon from './ui/CategoryIcon';
+import { X } from 'lucide-react';
 import TcxImportPanel from './TcxImportPanel';
 import { calcInvestment, calcKpass, calcSoldInvestment, deliveryPayment, deliverySubtotal, diningPayment, formatInvestmentValue, formatMoney, previewInvestmentBuy, getInvestmentRecordType, getKpassMonth, getKpassRecordDate, getSalaryNet, isMovieRecord, recordDate, toNumber, todayIso } from '../utils/recordUtils';
 import { travelCosts } from '../utils/travelCosts';
@@ -570,6 +572,20 @@ export default function RecordModal({ userId, categoryId, record, initialData = 
 
   function setField(fieldId, value) {
     const next = applyDerivedValues({ ...formRef.current, [fieldId]: value }, fieldId);
+    // Keep an untouched, single-day range in step with the main date.
+    // A separately selected period stays independent.
+    if (fieldId === 'date') {
+      const range = category.fields.find(field => field.type === 'dateRange');
+      if (range) {
+        const previous = formRef.current;
+        const start = previous[range.startId] || previous[range.id]?.start;
+        const end = previous[range.endId] || previous[range.id]?.end;
+        if ((!start || start === previous.date) && !end) {
+          next[range.id] = { start: value, end: '' };
+          if (previous[range.startId]) next[range.startId] = value;
+        }
+      }
+    }
     if (categoryId === 'dining' && fieldId === 'payRelation' && value !== '더치페이') delete next.diningShare;
     formRef.current = next;
     setForm(next);
@@ -891,16 +907,17 @@ export default function RecordModal({ userId, categoryId, record, initialData = 
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div className="modal-backdrop record-form-backdrop" role="presentation">
       <form className="record-modal" role="dialog" aria-modal="true" aria-label={`${category.label} 기록`} data-transition-surface="form-surface" style={{ viewTransitionName: 'form-surface' }} onSubmit={submit}>
         <header className="modal-header">
+          <CategoryIcon categoryId={categoryId} />
           <div>
             <p className="eyebrow">{record ? '기록 수정' : '새 기록'}
               {draft.status === 'saved' && <span className="record-draft-status"> · 이 기기에 임시저장됨</span>}
             </p>
             <h2>{positionTrade ? (investmentRecordType === 'buy' ? '추가 매수' : '매도') : category.label}</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기" disabled={saving}>×</button>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기" disabled={saving}><X size={22} aria-hidden="true" /></button>
         </header>
 
         <div className="record-form-body" ref={formBody}>

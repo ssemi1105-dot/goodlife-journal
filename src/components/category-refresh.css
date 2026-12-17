@@ -1,0 +1,356 @@
+/* One illustration per category, shared by the grid, forms and day lists. */
+.journal-category-icon.category-art { background: #eaf3ff; }
+.category-art:is([data-art="film"], [data-art="game"], [data-art="repeat"], [data-art="ticket"]) { background: #f0edff; }
+.category-art:is([data-art="meal"], [data-art="burger"], [data-art="bulb"], [data-art="coin"], [data-art="moon"]) { background: #fff4e4; }
+.category-art:is([data-art="scale"], [data-art="recipe"], [data-art="leave"], [data-art="sport"]) { background: #e4f8f0; }
+.category-art:is([data-art="bag"], [data-art="pot"], [data-art="health"], [data-art="takeout"], [data-art="pig"], [data-art="pin"]) { background: #ffebef; }
+.journal-ui .journal-category-icon.category-art > svg { width: 74%; height: 74%; display: block; }
+.journal-ui :is(.category-browser-card, .category-tile, .journal-favorite-button) .category-art {
+  width: 46px;
+  height: 46px;
+  background: transparent;
+}
+.journal-ui :is(.category-browser-card, .category-tile, .journal-favorite-button) .category-art > svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 3px 3px rgb(39 57 82 / 8%));
+}
+
+/* Two related sheets with the same icon sizes and tap targets. */
+.journal-ui .category-browser {
+  width: min(100%, 520px);
+  max-height: min(88dvh, 780px);
+  background: var(--surface);
+  border-radius: 26px;
+}
+.journal-ui .category-browser-header,
+.journal-ui .quick-add-sheet > header { padding: 12px 12px 9px 20px; }
+.journal-ui .category-browser-header h2,
+.journal-ui .quick-add-sheet > header h2 { font-size: 21px; letter-spacing: -.04em; }
+.journal-ui .category-browser-header p { font-size: 13px; margin-top: 3px; }
+.journal-ui .category-browser-header .icon-button {
+  width: 44px;
+  height: 44px;
+  color: var(--text-muted);
+  border: 0;
+}
+.journal-ui .category-browser-scroll { padding: 4px 12px 16px; }
+.journal-ui .category-browser-grid { gap: 6px; }
+.journal-ui .category-browser-card {
+  background: transparent;
+  min-height: 104px;
+  padding: 9px 3px;
+  gap: 3px;
+  box-shadow: none;
+}
+.journal-ui .category-browser-card strong { font-size: 14px; font-weight: 620; letter-spacing: -.03em; }
+.journal-ui .category-browser-card small { font-size: 12px; overflow-wrap: anywhere; }
+.journal-ui .category-browser footer {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-color: var(--line);
+}
+.journal-ui .category-browser footer .secondary-button {
+  width: 100%;
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  min-height: 46px;
+  font-size: 15px;
+  border-radius: 14px;
+}
+.journal-ui .quick-add-sheet { padding-top: 0; }
+.journal-ui .quick-add-scroll h3 { font-size: 16px; letter-spacing: -.035em; margin-top: 18px; }
+.journal-ui .quick-add-grid .category-tile { gap: 5px; }
+.journal-ui .quick-add-grid .category-tile strong { letter-spacing: -.025em; }
+@media (hover: hover) {
+  .journal-ui .category-browser-card:hover { background: var(--surface-pressed); }
+}
+.journal-ui .category-browser-card:active { background: var(--accent-soft); }
+
+/* Category and settings headers, followed by the primary figures. */
+.journal-ui :is(.settings-screen, .category-screen) > .sub-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.journal-ui .category-screen .sub-header-title { flex: 1; min-width: 0; }
+.journal-ui .settings-screen > .sub-header .eyebrow { display: none; }
+.journal-ui :is(.settings-screen, .category-screen) > .sub-header > :is(.icon-button, .search-icon-button) {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  box-shadow: none;
+  color: #434e5d;
+  background: transparent;
+}
+.journal-ui .category-screen .sub-header .search-icon-button.is-active {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.journal-ui .category-screen .sub-header .primary-button {
+  min-height: 40px;
+  font-size: 14px;
+  padding-inline: 15px;
+  flex: none;
+}
+.journal-ui .category-screen .sub-header .category-art { background: transparent; }
+.journal-ui .category-screen .sub-header .category-art svg { width: 100%; height: 100%; }
+.journal-ui :is(.category-screen, .settings-screen) :is(h1, h2) { letter-spacing: -.035em; }
+.journal-ui .category-screen .record-category-summary > div { display: grid; align-content: start; gap: 5px; }
+.journal-ui .category-screen .record-category-summary span { color: var(--text-muted); font-size: 13px; }
+.journal-ui .category-screen .record-category-summary strong {
+  font-size: clamp(18px, 5.5vw, 24px);
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+}
+.journal-ui .category-screen .record-category-summary > div:last-child strong { color: var(--accent-strong); }
+.journal-ui .category-screen .record-list > .record-card { box-shadow: none; border-radius: 19px; }
+.journal-ui .settings-screen .settings-section-toggle h2 { font-size: 16px; }
+.journal-ui .settings-screen .settings-section-toggle small { font-size: 12px; line-height: 1.4; }
+.journal-ui .settings-screen .settings-section-symbol.is-integrations { color: #aa6500; background: #fff3dc; }
+.journal-ui .settings-screen .settings-section-symbol.is-categories { color: #285ebe; background: #e9effd; }
+.journal-ui .settings-screen .settings-panel.home-priority {
+  border: none;
+  box-shadow: none;
+  border-radius: 22px;
+  margin: 0;
+}
+.journal-ui .settings-screen .category-setting-head strong { font-size: 15px; }
+.journal-ui .settings-screen .category-setting-head small { font-size: 12px; }
+.journal-ui .settings-screen .profile-panel .settings-actions-row button { min-height: 40px; border-radius: 12px; font-size: 14px; }
+.journal-ui .settings-screen > .modal-backdrop {
+  z-index: 105;
+  background: rgb(12 22 38 / 38%);
+  backdrop-filter: none;
+}
+.journal-ui .category-option-modal.bottom-sheet {
+  max-height: 88dvh;
+  padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+  border: none;
+  border-radius: 26px;
+}
+.journal-ui .category-option-modal .modal-header .eyebrow { display: none; }
+.journal-ui .category-option-modal .modal-header h2 { font-size: 20px; }
+.journal-ui .category-option-modal .icon-button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  color: var(--text-muted);
+}
+.journal-ui .category-option-modal .category-option-group { margin-top: 8px; padding: 6px 0; gap: 6px; }
+.journal-ui .category-option-modal .compact-toggle {
+  width: 100%;
+  min-height: 44px;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.journal-ui .category-option-modal .compact-toggle strong,
+.journal-ui .category-option-modal .category-option-group > span { color: var(--text); font-size: 15px; font-weight: 600; }
+.journal-ui .category-option-modal .compact-help { font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.journal-ui .category-option-modal .compact-toggle-track { width: 40px; height: 24px; padding: 3px; background: #d1d6db; box-shadow: none; }
+.journal-ui .category-option-modal .compact-toggle-track i { width: 18px; height: 18px; }
+.journal-ui .category-option-modal .is-on .compact-toggle-track { background: var(--accent-light); }
+.journal-ui .category-option-modal .is-on .compact-toggle-track i { transform: translateX(16px); }
+.journal-ui .category-option-modal .option-segment-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.journal-ui .category-option-modal .option-segment-grid button {
+  min-height: 44px;
+  background: var(--surface-pressed);
+  color: #4e5968;
+  border: 0;
+  border-radius: 12px;
+  font-size: 13px;
+  padding-inline: 3px;
+}
+.journal-ui .category-option-modal .option-segment-grid button.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1.5px var(--accent-light);
+}
+
+/* Record forms and details share a header and a single prominent action. */
+.journal-ui .modal-backdrop.record-form-backdrop {
+  z-index: 105;
+  background: rgb(12 22 38 / 38%);
+  backdrop-filter: none;
+}
+.journal-ui .record-modal {
+  max-height: min(88dvh, 820px);
+  padding: 16px 18px;
+  border-radius: 26px;
+  border: none;
+  box-shadow: 0 14px 48px rgb(12 22 38 / 14%);
+}
+.journal-ui :is(.record-modal, .navigation-detail-panel) > .modal-header {
+  justify-content: flex-start;
+  align-items: center;
+  padding: 0 0 13px;
+  margin: 0;
+  gap: 11px;
+  border-color: var(--line);
+}
+.journal-ui :is(.record-modal, .navigation-detail-panel) .modal-header > div { flex: 1; min-width: 0; }
+.journal-ui :is(.record-modal, .navigation-detail-panel) .modal-header .eyebrow {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin: 0 0 2px;
+  font-weight: 550;
+}
+.journal-ui :is(.record-modal, .navigation-detail-panel) .modal-header h2 {
+  font-size: 21px;
+  letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+}
+.journal-ui :is(.record-modal, .navigation-detail-panel) .modal-header .icon-button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+}
+.journal-ui .record-modal .field-grid { gap: 18px 13px; padding-bottom: 12px; }
+.journal-ui .record-modal .field,
+.journal-ui .settings-screen .profile-panel .field { min-width: 0; gap: 7px; font-size: 14px; font-weight: 620; color: #434e5d; }
+.journal-ui .record-modal :is(input:not([type=file]), select, textarea),
+.journal-ui .settings-screen .profile-panel :is(input, select) {
+  border: 1px solid transparent;
+  border-radius: 13px;
+  min-height: 45px;
+  background: var(--surface-pressed);
+  font-size: 16px;
+  padding: 10px;
+  letter-spacing: -.02em;
+}
+.journal-ui .record-modal :is(input, select, textarea):focus,
+.journal-ui .settings-screen .profile-panel :is(input, select):focus {
+  background: var(--surface);
+  border-color: var(--accent-light);
+  box-shadow: inset 0 0 0 1px var(--accent-light);
+}
+.journal-ui .record-modal .line-item-row { border: 1px solid var(--line); border-radius: 15px; }
+.journal-ui .record-modal .line-item-main input:not([type=file]) { font-size: 14px; min-height: 41px; padding: 8px; }
+.journal-ui .record-modal .field .chip-group { flex-wrap: wrap; gap: 6px; overflow: visible; }
+.journal-ui .record-modal .field .chip-group button {
+  background: var(--surface-pressed);
+  color: #4e5968;
+  box-shadow: none;
+  border: none;
+  min-height: 38px;
+  padding: 8px 13px;
+  font-size: 14px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.journal-ui .record-modal .field .chip-group button.is-selected {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--accent-light);
+}
+.journal-ui .record-modal .line-items .add-line-button,
+.journal-ui .record-modal :is(.inline-control, .tag-entry) > button {
+  min-height: 40px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 13px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.journal-ui :is(.record-modal, .navigation-detail-panel) > .modal-actions {
+  display: flex;
+  background: var(--surface);
+  border-color: var(--line);
+  padding: 12px 0 0;
+  margin: 8px 0 0;
+}
+.journal-ui :is(.record-modal, .navigation-detail-panel) > .modal-actions button {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 15px;
+  border: 0;
+  font-size: 16px;
+}
+.journal-ui .record-modal > .modal-actions .secondary-button { background: var(--surface-pressed); flex: .55; color: #4e5968; }
+.journal-ui .navigation-detail-panel > .modal-actions .secondary-button { background: var(--accent-soft); color: var(--accent-strong); }
+.journal-ui .navigation-detail-panel > .modal-actions .danger { flex: .55; background: #fff0f1; color: #be3542; }
+.journal-ui .navigation-detail-panel > .modal-actions {
+  bottom: calc(-24px - env(safe-area-inset-bottom));
+  margin: auto -16px calc(-24px - env(safe-area-inset-bottom));
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+}
+.journal-ui .navigation-detail-panel {
+  display: flex;
+  flex-direction: column;
+}
+.journal-ui .navigation-detail-panel > * { flex-shrink: 0; }
+.journal-ui .navigation-detail-panel > .modal-header { border: 0; }
+.journal-ui .navigation-detail-panel > :is(.record-detail-overview, .detail-fields, .detail-meta-row, .friend-reactions, .workout-chart) {
+  border: none;
+  border-radius: 22px;
+  margin: 0 0 12px;
+  padding: 16px 18px;
+  background: var(--surface);
+}
+.journal-ui .navigation-detail-panel .record-detail-overview-text { font-size: 13px; }
+.journal-ui .navigation-detail-panel .friend-reactions .eyebrow { display: none; }
+.journal-ui .navigation-detail-panel .detail-meta-row span {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+.journal-ui .navigation-detail-panel .record-detail-primary strong { font-size: 24px; letter-spacing: -.035em; }
+.journal-ui .navigation-detail-panel .detail-fields { padding-block: 6px; }
+.journal-ui .navigation-detail-panel .detail-fields:empty { display: none; }
+.journal-ui .navigation-detail-panel :is(.record-detail-field, .detail-field) { padding: 12px 0; border: 0; }
+.journal-ui .navigation-detail-panel :is(.record-detail-field, .detail-field) > span {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+.journal-ui .navigation-detail-panel :is(.record-detail-field, .detail-field) > div {
+  font-size: 15px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.journal-ui .navigation-detail-panel .record-detail-field.is-wide:not(:first-child) { border-top: 1px solid var(--line); }
+
+@media (max-width: 599px) {
+  .journal-ui.category-browser-backdrop,
+  .journal-ui .settings-screen > .modal-backdrop,
+  .journal-ui .modal-backdrop.record-form-backdrop {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    padding: 0;
+  }
+  .journal-ui .category-browser,
+  .journal-ui .category-option-modal.bottom-sheet,
+  .journal-ui .record-modal {
+    width: 100%;
+    border-radius: 26px 26px 0 0;
+    margin: 0;
+  }
+  .journal-ui .record-modal { max-height: 92dvh; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 360px) {
+  .journal-ui .category-screen > .sub-header { gap: 5px; }
+  .journal-ui .category-screen .sub-header-title h1 { font-size: 19px; }
+  .journal-ui .category-screen .sub-header .primary-button { padding-inline: 12px; }
+  .journal-ui .category-browser-scroll { padding-inline: 8px; }
+  .journal-ui .category-browser-card strong { font-size: 13px; }
+  .journal-ui :is(.category-browser-card, .category-tile, .journal-favorite-button) .category-art { width: 42px; height: 42px; }
+  .journal-ui .record-modal { padding-inline: 14px; }
+  .journal-ui .record-modal .field .chip-group button { font-size: 13px; padding-inline: 11px; }
+  .journal-ui .navigation-detail-panel > :is(.record-detail-overview, .detail-fields) { padding-inline: 14px; }
+}
+@media (max-height: 480px) {
+  .journal-ui .record-modal { max-height: calc(100dvh - 8px); padding-block: 8px; }
+  .journal-ui .record-modal > .modal-header { padding-bottom: 7px; }
+  .journal-ui .record-modal > .modal-actions { margin-top: 4px; padding-top: 6px; }
+}

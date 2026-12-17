@@ -1,14 +1,24 @@
-import { BookOpen, BriefcaseBusiness, CalendarCheck, Car, ChefHat, Clapperboard, CookingPot, Dumbbell, Fish, Gamepad2, HeartPulse, Landmark, LayoutGrid, Lightbulb, MapPin, Moon, Palette, PiggyBank, Plane, Repeat, Scale, ShoppingBag, TrainFront, TrendingUp, Users, Utensils, Bike, Languages } from 'lucide-react';
+import { BookOpen, Languages, LayoutGrid } from 'lucide-react';
 import { getCategoryThemeStyle } from '../../data/categoryDefinitions';
+import '../category-refresh.css';
 
-const ICONS = { video: Clapperboard, fishing: Fish, dining: Utensils, cooking: CookingPot, exercise: Scale,
-  shopping: ShoppingBag, meeting: Users, game: Gamepad2, dream: Moon, idea: Lightbulb, recipe: ChefHat,
-  investment: TrendingUp, hospital: HeartPulse, salary: Landmark, savings: PiggyBank, subscription: Repeat,
-  kpass: TrainFront, annual_leave: CalendarCheck, outing: Bike, domesticTravel: MapPin, overseasTravel: Plane,
-  vehicle: Car, culture: Palette, workMeal: BriefcaseBusiness, delivery: Bike, workout: Dumbbell,
-  'english-tutor': BookOpen, 'japanese-tutor': Languages };
+const ART = {
+  video: 'film', fishing: 'fish', dining: 'burger', cooking: 'pot', exercise: 'scale',
+  shopping: 'bag', meeting: 'people', game: 'game', dream: 'moon', idea: 'bulb', recipe: 'recipe',
+  investment: 'chart', hospital: 'health', salary: 'coin', delivery: 'takeout', savings: 'pig',
+  subscription: 'repeat', kpass: 'train', annual_leave: 'leave', workMeal: 'meal', outing: 'pin',
+  domesticTravel: 'trip', overseasTravel: 'plane', vehicle: 'car', culture: 'ticket', workout: 'sport',
+};
 
 export default function CategoryIcon({ categoryId }) {
-  const Icon = ICONS[categoryId] || LayoutGrid;
-  return <span className="journal-category-icon" style={getCategoryThemeStyle(categoryId)} aria-hidden="true"><Icon size={24} strokeWidth={1.9} /></span>;
+  const symbol = ART[categoryId];
+  if (!symbol) {
+    const Icon = categoryId === 'english-tutor' ? BookOpen : categoryId === 'japanese-tutor' ? Languages : LayoutGrid;
+    return <span className="journal-category-icon" style={getCategoryThemeStyle(categoryId)} aria-hidden="true"><Icon size={24} strokeWidth={1.9} /></span>;
+  }
+  return (
+    <span className="journal-category-icon category-art" data-art={symbol} aria-hidden="true">
+      <svg viewBox="0 0 56 56" focusable="false"><use href={`/goodlife-art.svg#gl-${symbol}`} /></svg>
+    </span>
+  );
 }

@@ -2,6 +2,7 @@ import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { cleanWorkoutData } from '../utils/workoutSummary';
 import { calcLineItemAmount, deliveryPayment, deriveRecordColumns, diningPayment, getInvestmentAssetKey, getSalaryNet, isMovieRecord, newestRecordsFirst, normalizeLineItem, todayIso, toNumber, validateInvestmentLedger } from '../utils/recordUtils';
 import { travelPayment } from '../utils/travelCosts';
+import { EVENT_CATEGORY, cleanEvent, isPersonalEvent } from '../utils/personalEvents';
 
 const uploadIds = new WeakMap();
 export const TRASH_CATEGORY = '__trash';
@@ -9,6 +10,7 @@ export const isTrashed = row => row.category_id === TRASH_CATEGORY;
 const isFile = (value) => typeof File !== 'undefined' && value instanceof File;
 
 export function cleanRecordData(categoryId, formData) {
+  if (categoryId === EVENT_CATEGORY) return cleanEvent(formData);
   if (categoryId === 'workout') return cleanWorkoutData(formData);
   const data = { ...formData };
   delete data.photo;
@@ -72,26 +74,31 @@ export function photoPaths(record) {
   return [...new Set(paths.filter(path => typeof path === 'string' && path))];
 }
 
-export async function fetchAllRecords(client, userId) {
+export async function fetchAllRecords(client, userId, { onFirstPage, isCurrent } = {}) {
   if (!userId) throw new Error('로그인 후 다시 시도해주세요.');
   const records = [];
   const ids = new Set();
   const cutoff = new Date().toISOString();
   let total = null;
   while (total === null || records.length < total) {
+    const firstPage = total === null && Boolean(onFirstPage);
+    const size = firstPage ? 40 : 500;
     const { data, count, error } = await client.from('records').select('*', { count: 'exact' })
-      .eq('user_id', userId).lte('created_at', cutoff).order('id', { ascending: true })
-      .range(records.length, records.length + 499);
+      .eq('user_id', userId).lte('created_at', cutoff)
+      .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false })
+      .range(records.length, records.length + size - 1);
+    if (isCurrent && !isCurrent()) throw new Error('기록 조회가 중단되었습니다.');
     if (error) throw error;
     if (!Number.isInteger(count) || (total !== null && total !== count)) throw new Error('기록 목록이 변경되었습니다. 다시 불러와 주세요.');
     total = count;
-    if (total === 0) break;
+    if (total === 0 && !data?.length) break;
     if (!data?.length) throw new Error('전체 기록을 불러오지 못했습니다. 다시 시도해주세요.');
     for (const record of data) {
       if (record.user_id !== userId || ids.has(record.id)) throw new Error('기록 목록 확인에 실패했습니다. 다시 시도해주세요.');
       ids.add(record.id);
       records.push(record);
     }
+    if (firstPage && records.length < total) onFirstPage([...records].sort(newestRecordsFirst));
   }
   if (records.length !== total) throw new Error('전체 기록 건수가 일치하지 않습니다.');
   return records.sort(newestRecordsFirst);
@@ -132,7 +139,11 @@ export async function persistRecord(client, { userId, recordId, categoryId, form
     existingRecord = previous.data;
   }
   if (existingRecord && existingRecord.user_id !== userId) throw new Error('다른 사용자의 기록은 수정할 수 없습니다.');
+  if (existingRecord && existingRecord.id !== recordId) throw recordConflict('저장 대상이 달라졌습니다. 다시 열어주세요.');
   if (existingRecord && isTrashed(existingRecord)) throw recordConflict('휴지통에 있는 기록입니다. 설정의 내 데이터에서 먼저 복구해주세요.');
+  if (existingRecord && isPersonalEvent(existingRecord) !== (categoryId === EVENT_CATEGORY)) {
+    throw recordConflict('일정과 생활 기록을 바꿔 저장할 수 없습니다.');
+  }
   if (existingRecord) requireRevision(existingRecord);
   const replay = creating && existingRecord;
   const uploadedPaths = [];
@@ -149,7 +160,7 @@ export async function persistRecord(client, { userId, recordId, categoryId, form
   }
   // Finish uploads before writing a record. A retry reuses the same record and file IDs.
   try {
-    if (categoryId !== 'workout') {
+    if (categoryId !== 'workout' && categoryId !== EVENT_CATEGORY) {
       data.photoPath = isFile(formData.photo) ? await upload(formData.photo) : formData.photoPath || existingRecord?.data?.photoPath || null;
       data.photos = [];
       for (const photo of (formData.photos ?? existingRecord?.data?.photos ?? []).slice(0, 3)) {
@@ -172,7 +183,9 @@ export async function persistRecord(client, { userId, recordId, categoryId, form
     if (existingRecord.category_id === categoryId && comparableData(existingRecord.data) === comparableData(data)) return existingRecord;
     throw recordConflict('같은 임시저장본으로 이미 작성한 기록이 있습니다. 입력 내용은 남아 있습니다. 목록에서 저장된 기록을 확인해주세요.');
   }
-  const payload = { category_id: categoryId, ...deriveRecordColumns(categoryId, data), ...weatherColumns, data, updated_at: new Date().toISOString() };
+  const revision = Math.max(Date.now(), (Date.parse(existingRecord?.updated_at) || 0) + 1);
+  const payload = { category_id: categoryId, ...deriveRecordColumns(categoryId, data), ...weatherColumns, data, updated_at: new Date(revision).toISOString() };
+  if (categoryId === EVENT_CATEGORY) payload.visibility = 'private';
   let query;
   if (existingRecord) {
     query = client.from('records').update(payload).eq('id', recordId).eq('user_id', userId)
@@ -229,11 +242,16 @@ export async function moveToTrash(client, userId, record) {
 export async function restoreFromTrash(client, userId, record, activeRows) {
   checkOwner(userId, record);
   const original = record.data?.record;
-  if (!isTrashed(record) || original?.id !== record.id || !Object.hasOwn(CATEGORY_MAP, original.category_id)
+  if (!isTrashed(record) || original?.id !== record.id || !(Object.hasOwn(CATEGORY_MAP, original.category_id) || isPersonalEvent(original))
     || !original.data || photoPaths(original).some(path => !path.startsWith(userId + '/'))) {
     throw new Error('휴지통 기록의 원본을 확인하지 못했습니다.');
   }
   const { category_id, title, amount, income_amount, rating, data } = original;
+  if (isPersonalEvent(original)) {
+    const event = cleanEvent(data);
+    return changeCategory(client, record, { category_id, title: event.title, occurred_on: event.date,
+      amount: 0, income_amount: 0, rating: null, visibility: 'private', data: event });
+  }
   if (category_id === 'annual_leave' && data.recordType === 'grant' && activeRows.some(row =>
     row.category_id === category_id && row.data?.recordType === 'grant' && String(row.data.year) === String(data.year))) {
     throw new Error('해당 연도에 이미 연차 지급 기록이 있습니다. 기존 기록을 먼저 확인해주세요.');

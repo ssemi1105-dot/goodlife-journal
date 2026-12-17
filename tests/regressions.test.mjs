@@ -537,6 +537,39 @@ test('pagination never exports a partial dataset after failure or count changes'
   await assert.rejects(storage.fetchAllRecords(fakeClient(own, { changedCount: true }), 'u'), /변경/);
 });
 
+test('a short first page is only a preview and is never returned as a complete snapshot on failure', async () => {
+  const own = Array.from({ length: 1101 }, (_, i) => ({ id: String(i), user_id: 'u', occurred_on: '2026-11-25' }));
+  const snapshots = [];
+  const options = { onFirstPage: rows => snapshots.push(rows) };
+  const client = fakeClient(own);
+  const all = await storage.fetchAllRecords(client, 'u', options);
+  assert.equal(all.length, 1101);
+  assert.deepEqual(snapshots.map(rows => rows.length), [40]);
+  assert.deepEqual(client.events.map(([, range]) => range), [[0, 39], [40, 539], [540, 1039], [1040, 1539]]);
+  await assert.rejects(storage.fetchAllRecords(fakeClient(own, { pageError: 2 }), 'u', options), /page failed/);
+  await assert.rejects(storage.fetchAllRecords(fakeClient(own, { changedCount: true }), 'u', options), /변경/);
+  assert.deepEqual(snapshots.map(rows => rows.length), [40, 40, 40]);
+  const switched = fakeClient(own);
+  await assert.rejects(storage.fetchAllRecords(switched, 'u', { ...options, isCurrent: () => false }), /중단/);
+  assert.equal(switched.events.length, 1);
+  assert.equal(snapshots.length, 3);
+  const small = await storage.fetchAllRecords(fakeClient(own.slice(0, 40)), 'u', options);
+  assert.equal(small.length, 40);
+  assert.equal(snapshots.length, 3);
+});
+
+test('search reuses text for the same object but indexes an edited record again, including normalized Korean', () => {
+  const index = new WeakMap();
+  const old = { id: 'same-id', category_id: 'idea', title: '오늘', data: { memo: '제주도' } };
+  const edited = { ...old, data: { memo: '서울' } };
+  const query = '제주'.normalize('NFD');
+  assert.deepEqual(utils.filterRecords([old], { query }, index), [old]);
+  assert.equal(index.has(old), true);
+  assert.deepEqual(utils.filterRecords([edited], { query }, index), []);
+  assert.deepEqual(utils.filterRecords([edited], { query: '서울' }, index), [edited]);
+  assert.equal(index.has(edited), true);
+});
+
 const existing = { id: 'r', user_id: 'u', category_id: 'shopping', updated_at: 'old', data: { photos: [{ path: 'u/r/old.jpg' }] } };
 const photo = { file: new File(['image'], 'image.jpg', { type: 'image/jpeg' }) };
 const params = { userId: 'u', recordId: 'r', categoryId: 'shopping', formData: { store: '매장', productItems: [{ name: '양말', unitPrice: 1000, quantity: 2 }], photos: [photo] } };

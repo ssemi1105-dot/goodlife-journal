@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { ArrowLeft, Search } from 'lucide-react';
 import CategoryIcon from './ui/CategoryIcon';
 import { calcAnnualLeave, toNumber } from '../utils/recordUtils';
 import InvestmentAccount from './InvestmentAccount';
 import RecordCard from './RecordCard';
-import SearchModal from './SearchModal';
+import ProgressiveRows from './ui/ProgressiveRows';
 import { KpassMonthlyList, KpassSummary } from './KpassRecords';
 import AnnualLeaveGrid from './AnnualLeaveGrid';
 import CategoryRecordSummary from './CategoryRecordSummary';
@@ -58,7 +58,8 @@ function BodyMetricChart({ metric, points }) {
           <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${metric.label} 변화 그래프`}>
             <path className="body-chart-grid" d={`M 0 ${height / 2} H ${width}`} />
             {values.length > 1 && <path className="body-chart-line" d={path} style={{ stroke: metric.color }} />}
-            {values.map((point, index) => (
+            {/* Preserve the entire path without thousands of overlapping SVG nodes. */}
+            {values.map((point, index) => (values.length <= 36 || index === 0 || index === values.length - 1) && (
               <circle
                 key={`${metric.id}-${point.id || point.occurred_on}-${index}`}
                 cx={xFor(index)}
@@ -159,15 +160,14 @@ function AnnualLeaveSummary({ records, onAdd, onEdit }) {
   );
 }
 
-export default function CategoryView({ categoryId, records, onBack, onAdd, onOpenRecord, onOpenKpassMonth, onOpenWorkoutMonth, onEdit, onDelete, onUpdateRecord, onImportWorkout, quotesPaused = false }) {
+export default function CategoryView({ categoryId, records, filters = {}, onSearch, recordsReady = true, onBack, onAdd, onOpenRecord, onOpenKpassMonth, onOpenWorkoutMonth, onEdit, onDelete, onUpdateRecord, onImportWorkout, quotesPaused = false }) {
   const category = CATEGORY_MAP[categoryId];
-  const [showSearch, setShowSearch] = useState(false);
-  const [filters, setFilters] = useState({ query: '', dateFrom: '', dateTo: '', minAmount: '', maxAmount: '', minRating: '' });
-  const categoryRecords = records.filter((record) => record.category_id === categoryId);
+  const categoryRecords = useMemo(() => records.filter(record => record.category_id === categoryId), [records, categoryId]);
   const isInvestment = categoryId === 'investment';
   const isKpass = categoryId === 'kpass';
   const isAnnualLeave = categoryId === 'annual_leave';
   const isBodyManagement = categoryId === 'exercise';
+  const waitingForGroups = !recordsReady && (isInvestment || isKpass || isAnnualLeave || categoryId === 'workout');
   const hasSearch = Boolean(filters.query || filters.dateFrom || filters.dateTo || filters.minAmount || filters.maxAmount || filters.minRating);
 
   return (
@@ -176,20 +176,22 @@ export default function CategoryView({ categoryId, records, onBack, onAdd, onOpe
         <button className="icon-button" onClick={onBack} aria-label="뒤로"><ArrowLeft size={21} /></button>
         <CategoryIcon categoryId={category.id} />
         <div className="sub-header-title">
-          <p className="eyebrow">Category</p>
           <h1>{category.label}</h1>
         </div>
-        <button type="button" className={hasSearch ? 'search-icon-button is-active' : 'search-icon-button'} onClick={() => setShowSearch(true)} aria-label="검색"><Search size={20} /></button>
+        <button type="button" className={hasSearch ? 'search-icon-button is-active' : 'search-icon-button'} onClick={onSearch} aria-label="검색"><Search size={20} /></button>
         <button className="primary-button compact" onClick={(event) => onAdd(categoryId, null, event.currentTarget)}>추가</button>
       </header>
 
-      {isKpass && <KpassSummary records={categoryRecords} />}
-      {isAnnualLeave && <AnnualLeaveSummary records={categoryRecords} onAdd={onAdd} onEdit={onEdit} />}
-      {isBodyManagement && <BodyManagementSummary records={categoryRecords} />}
-      {!isInvestment && !isKpass && !isAnnualLeave && !isBodyManagement && <CategoryRecordSummary categoryId={categoryId} records={categoryRecords} />}
+      {!recordsReady && <p className="finance-pending" role="status">전체 기록을 확인한 뒤 합계를 표시합니다.</p>}
+      {recordsReady && <>
+        {isKpass && <KpassSummary records={categoryRecords} />}
+        {isAnnualLeave && <AnnualLeaveSummary records={categoryRecords} onAdd={onAdd} onEdit={onEdit} />}
+        {isBodyManagement && <BodyManagementSummary records={categoryRecords} />}
+        {!isInvestment && !isKpass && !isAnnualLeave && !isBodyManagement && <CategoryRecordSummary categoryId={categoryId} records={categoryRecords} />}
+      </>}
       {categoryId === 'workout' && <TcxImportPanel onImport={onImportWorkout} />}
 
-      {isInvestment ? (
+      {waitingForGroups ? null : isInvestment ? (
         <InvestmentAccount
           onPriceUpdate={onUpdateRecord}
           paused={quotesPaused}
@@ -207,31 +209,13 @@ export default function CategoryView({ categoryId, records, onBack, onAdd, onOpe
         <AnnualLeaveGrid records={categoryRecords} onOpenRecord={onOpenRecord} onEdit={onEdit} onDelete={onDelete} />
       ) : (
         <section className="record-list">
-          {categoryRecords.map((record) => (
+          <ProgressiveRows rows={categoryRecords}>{record => (
             <RecordCard key={record.id} record={record} onOpen={onOpenRecord} onEdit={onEdit} onDelete={onDelete} showCategory={false} />
-          ))}
-          {categoryRecords.length === 0 && <p className="empty-text">이 카테고리에 기록이 없습니다.</p>}
+          )}</ProgressiveRows>
+          {recordsReady && categoryRecords.length === 0 && <p className="empty-text">이 카테고리에 기록이 없습니다.</p>}
         </section>
       )}
 
-      {showSearch && (
-        <SearchModal
-          title={`${category.label} 검색`}
-          records={categoryRecords}
-          filters={filters}
-          onFiltersChange={setFilters}
-          onClose={() => setShowSearch(false)}
-          onOpen={(record, sourceElement) => {
-            setShowSearch(false);
-            onOpenRecord(record, sourceElement);
-          }}
-          onEdit={(record) => {
-            setShowSearch(false);
-            onEdit(record);
-          }}
-          onDelete={onDelete}
-        />
-      )}
     </main>
   );
 }

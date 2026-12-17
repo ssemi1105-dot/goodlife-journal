@@ -126,7 +126,7 @@ async function checkMealTotals(width) {
 await mkdir('test-results', { recursive: true });
 try {
   await page.goto(`${server.resolvedUrls.local[0]}tests/ui.html`);
-  await page.getByText(`VERSION ${APP_VERSION}`, { exact: true }).waitFor();
+  await page.locator('.journal-home').waitFor();
   const navBox = await page.locator('.bottom-nav').boundingBox();
   assert.ok(Math.abs(navBox.y + navBox.height - 844) < 2);
   assert.ok(navBox.height < 100);

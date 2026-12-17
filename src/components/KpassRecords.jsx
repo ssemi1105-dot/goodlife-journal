@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import ProgressiveRows from './ui/ProgressiveRows';
 import { calcKpass, formatKpassMonth, formatMoney, getKpassRecordDate, groupKpassByMonth, summarizeKpass } from '../utils/recordUtils';
 
 function KpassAmounts({ chargeAmount, refundAmount }) {
@@ -26,7 +27,7 @@ export function KpassMonthlyList({ records, onOpenMonth }) {
   const months = groupKpassByMonth(records);
   return (
     <section className="kpass-month-list" aria-label="K-pass 월별 내역">
-      {months.map((group) => (
+      <ProgressiveRows rows={months}>{group => (
         <button type="button" className="kpass-month-card" key={group.month} onClick={() => onOpenMonth(group.month)} aria-label={`${formatKpassMonth(group.month)} 내역 보기`}>
           <span className="kpass-month-heading">
             <strong>{formatKpassMonth(group.month)}</strong>
@@ -34,7 +35,7 @@ export function KpassMonthlyList({ records, onOpenMonth }) {
           </span>
           <KpassAmounts {...group} />
         </button>
-      ))}
+      )}</ProgressiveRows>
       {months.length === 0 && <p className="empty-text">K-pass 기록이 없습니다.</p>}
     </section>
   );
@@ -84,7 +85,7 @@ export function KpassMonthModal({ records, month, onClose, onOpenRecord }) {
         </header>
         <KpassAmounts chargeAmount={group?.chargeAmount || 0} refundAmount={group?.refundAmount || 0} />
         <div className="kpass-transactions" aria-label="날짜별 충전·환급 내역">
-          {entries.map((record) => {
+          <ProgressiveRows rows={entries} pageSize={32}>{record => {
             const amounts = calcKpass(record.data || {});
             const date = getKpassRecordDate(record);
             return (
@@ -101,7 +102,7 @@ export function KpassMonthModal({ records, month, onClose, onOpenRecord }) {
                 <span className="kpass-transaction-arrow" aria-hidden="true">›</span>
               </button>
             );
-          })}
+          }}</ProgressiveRows>
           {entries.length === 0 && <p className="empty-text">이 달에 남아 있는 기록이 없습니다.</p>}
         </div>
       </section>

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { CATEGORIES, CATEGORY_ICONS, FINANCE_MODES, getCategoryThemeStyle } from '../data/categoryDefinitions';
+import { useEffect, useMemo, useState } from 'react';
+import { CATEGORIES, FINANCE_MODES } from '../data/categoryDefinitions';
+import { APP_VERSION } from '../lib/appVersion';
 import { useSharing } from '../hooks/useSharing';
 import AdminUserList from './AdminUserList';
 import DataExportPanel from './DataExportPanel';
@@ -7,7 +8,7 @@ import RecoveryPanel from './RecoveryPanel';
 import AuthDiagnosticsActions from './AuthDiagnosticsActions';
 import ShareSettingsPanel from './ShareSettingsPanel';
 import CompactToggle from './ui/CompactToggle';
-import { Bell, ChevronDown, ChevronRight, Database, LayoutGrid, ShieldCheck, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, ChevronRight, Database, LayoutGrid, ShieldCheck, UserRound, Users } from 'lucide-react';
 import CategoryIcon from './ui/CategoryIcon';
 
 const DEFAULT_SECTION_OPEN = {
@@ -58,6 +59,8 @@ export default function SettingsScreen({
   profile,
   settings,
   records = [],
+  events = [],
+  recordsReady = true,
   isOwner = false,
   settingsLoading = false,
   settingsError = '',
@@ -85,9 +88,11 @@ export default function SettingsScreen({
     setOpenSections(loadSectionState(userId));
   }, [userId]);
 
-  const countByCategory = Object.fromEntries(
-    CATEGORIES.map((category) => [category.id, records.filter((record) => record.category_id === category.id).length]),
-  );
+  const countByCategory = useMemo(() => {
+    const counts = Object.create(null);
+    for (const row of records) counts[row.category_id] = (counts[row.category_id] || 0) + 1;
+    return counts;
+  }, [records]);
 
   const displayedCategoryOrder = settings.sort_by_record_count
     ? [...settings.category_order].sort((a, b) => {
@@ -223,14 +228,26 @@ export default function SettingsScreen({
   return (
     <main className="screen settings-screen">
       <header className="sub-header modern-sub-header">
-        <button className="icon-button" onClick={onBack} aria-label="뒤로">‹</button>
+        <button className="icon-button" onClick={onBack} aria-label="뒤로"><ArrowLeft size={21} /></button>
         <div>
           <p className="eyebrow">Settings</p>
           <h1>설정</h1>
         </div>
-        {(settingsLoading || saving) && <small role="status">{settingsLoading ? '불러오는 중' : '저장 중'}</small>}
+        {settingsLoading || saving ? <small role="status">{settingsLoading ? '불러오는 중' : '저장 중'}</small> : <small className="settings-version">v{APP_VERSION}</small>}
       </header>
       {saveError && !selectedCategory && <p className="form-error" role="alert">{saveError}</p>}
+
+      <section className="settings-panel home-priority">
+        <h2>홈에서 먼저 볼 정보</h2>
+        <div role="group" aria-label="홈에서 먼저 볼 정보">
+          {[['records', '생활 기록'], ['expense', '지출']].map(([key, label]) =>
+            <button key={key} type="button" disabled={settingsBlocked}
+              aria-pressed={(settings.finance_modes.__home_priority === 'expense' ? 'expense' : 'records') === key}
+              onClick={() => saveChange(current => ({ finance_modes: { ...current.finance_modes, __home_priority: key } }))}>
+              {label}
+            </button>)}
+        </div>
+      </section>
 
       <SettingsSection
         sectionId="profile"
@@ -282,7 +299,7 @@ export default function SettingsScreen({
         action={(
           <CompactToggle
             checked={Boolean(settings.sort_by_record_count)}
-            disabled={settingsBlocked}
+            disabled={settingsBlocked || !recordsReady}
             onChange={toggleSortByRecordCount}
             label="기록순"
           />
@@ -307,7 +324,7 @@ export default function SettingsScreen({
                   <div>
                     <strong>{category.label}</strong>
                     <small>
-                      {countByCategory[category.id] || 0}개 · {hidden ? '숨김' : '표시'} · {FINANCE_MODES[settings.finance_modes[category.id] || 'excluded']}
+                      {recordsReady ? (countByCategory[category.id] || 0) + '개' : '집계 중'} · {hidden ? '숨김' : '표시'} · {FINANCE_MODES[settings.finance_modes[category.id] || 'excluded']}
                       {settings.favorite_categories?.includes(category.id) ? ' · 즐겨찾기' : ''}
                       {sharing.supportsSharing?.(category.id) ? ` · ${sharingSummary}` : ''}
                     </small>
@@ -324,14 +341,15 @@ export default function SettingsScreen({
         sectionId="data"
         eyebrow="My Data"
         title="내 데이터"
-        summary={`${records.length}개 기록`}
+        summary={recordsReady ? records.length + '개 기록' + (events.length ? ' · 일정 ' + events.length + '개' : '') : '집계 중'}
         open={Boolean(openSections.data)}
         onToggle={toggleSettingsSection}
         className="data-settings-panel"
       >
-        {settingsBlocked ? <p className="muted">설정을 불러온 후 내보낼 수 있습니다.</p>
-          : <DataExportPanel userId={userId} records={records} profile={profile} settings={settings} onExportRecords={onExportRecords} />}
-        {recovery && <RecoveryPanel key={userId} userId={userId} recovery={recovery} />}
+        {!recordsReady ? <p className="muted">전체 기록을 확인한 뒤 내보내기와 복구를 사용할 수 있어요.</p>
+          : settingsBlocked ? <p className="muted">설정을 불러온 후 내보낼 수 있습니다.</p>
+          : <DataExportPanel userId={userId} records={records} eventCount={events.length} profile={profile} settings={settings} onExportRecords={onExportRecords} />}
+        {recordsReady && recovery && <RecoveryPanel key={userId} userId={userId} recovery={recovery} />}
         <AuthDiagnosticsActions />
       </SettingsSection>
 
@@ -345,6 +363,7 @@ export default function SettingsScreen({
         className="integration-panel"
       >
         <fieldset className="reminder-settings" disabled={settingsBlocked}>
+        <p className="muted">지정한 날짜가 없는 달에는 그달 마지막 날에 알려드려요.</p>
         <div className="settings-row reminder-setting-row">
           <div>
             <strong>월급 등록 알림</strong>
@@ -431,7 +450,7 @@ export default function SettingsScreen({
             type="button"
             className="secondary-button compact"
             onClick={handleBackfillWeather}
-            disabled={weatherBackfill.running}
+            disabled={!recordsReady || weatherBackfill.running}
           >
             {weatherBackfill.running ? '실행 중' : '실행'}
           </button>
@@ -457,9 +476,7 @@ export default function SettingsScreen({
           <section className="category-option-modal bottom-sheet" role="dialog" aria-modal="true" aria-label={selectedCategory.label}>
             <header className="modal-header">
               <div className="category-setting-head">
-                <span className="tile-icon" style={getCategoryThemeStyle(selectedCategory.id)}>
-                  {CATEGORY_ICONS[selectedCategory.id]}
-                </span>
+                <CategoryIcon categoryId={selectedCategory.id} />
                 <div>
                   <p className="eyebrow">Category</p>
                   <h2>{selectedCategory.label}</h2>

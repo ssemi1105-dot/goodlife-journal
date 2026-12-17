@@ -1,9 +1,11 @@
-import { CATEGORY_ICONS, CATEGORY_MAP } from '../data/categoryDefinitions';
-import { formatPeriod, getRecordTitle, toNumber } from '../utils/recordUtils';
+import { X } from 'lucide-react';
+import { CATEGORY_MAP } from '../data/categoryDefinitions';
+import CategoryIcon from './ui/CategoryIcon';
+import { formatPeriod, toNumber } from '../utils/recordUtils';
 import { getRecordPeriod, getRecordWeather, hasValue, presentRecord } from '../utils/recordPresentation';
 import VideoFriendReactions from './VideoFriendReactions';
 import RecordDetailFields from './RecordDetailFields';
-import RecordImagePreview, { getRecordImageUrl } from './ui/RecordImagePreview';
+import RecordImagePreview, { getRecordImages } from './ui/RecordImagePreview';
 import RatingPreview from './ui/RatingPreview';
 import WorkoutChart from './WorkoutChart';
 
@@ -12,10 +14,10 @@ export default function RecordDetailModal({ record, onClose, onEdit, onDelete })
   const category = CATEGORY_MAP[record.category_id];
   const data = record.data || {};
   const isLeave = record.category_id === 'annual_leave';
+  const isGrant = isLeave && data.recordType === 'grant';
   const presentation = presentRecord(record);
-  const title = isLeave ? getRecordTitle(record.category_id, data) : presentation.title;
-  const firstPhoto = getRecordImageUrl(record);
-  const photos = [...new Set([...(Array.isArray(record.photoUrls) ? record.photoUrls : []), ...(Array.isArray(data.photos) ? data.photos : []).map((photo) => photo?.signedUrl || photo?.url)].filter((url) => url && url !== firstPhoto))];
+  const title = isGrant ? '연차 부여' : isLeave && data.recordType === 'use' ? '연차 사용' : presentation.title;
+  const [firstPhoto, ...photos] = getRecordImages(record);
   const weather = getRecordWeather(record);
   const rating = record.rating ?? data.rating;
 
@@ -23,19 +25,26 @@ export default function RecordDetailModal({ record, onClose, onEdit, onDelete })
     <div className="modal-backdrop navigation-backdrop">
       <section className={`detail-modal navigation-detail-panel${isLeave ? '' : ' presented-detail'}`} role="dialog" aria-modal="true" aria-label={`${category?.label || '기록'} 상세`} data-transition-surface="record-surface" style={{ viewTransitionName: 'record-surface' }}>
         <header className="modal-header">
-          <div><p className="eyebrow">{CATEGORY_ICONS[record.category_id]} {category?.label}</p><h2>{title}</h2></div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기">×</button>
+          <CategoryIcon categoryId={record.category_id} />
+          <div>
+            {category?.label !== title && <p className="eyebrow">{category?.label}</p>}
+            <h2>{title}</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기"><X size={22} aria-hidden="true" /></button>
         </header>
         {isLeave ? <>
-          <div className="detail-meta-row"><span>{formatPeriod(data) || record.occurred_on}</span>{weather && <span>{weather}</span>}</div>
+          {!isGrant && <div className="detail-meta-row"><span>{formatPeriod(data) || record.occurred_on}</span>{weather && <span>{weather}</span>}</div>}
           <div className="detail-fields">
-            {(category?.fields || []).filter((field) => field.id !== 'date' && hasValue(data[field.id])).map((field) => (
-              <div className="detail-field" key={field.id}><span>{field.label}</span><div>{String(data[field.id])}</div></div>
+            {(category?.fields || []).filter((field) => !['date', 'recordType'].includes(field.id) && hasValue(data[field.id])).map((field) => (
+              <div className="detail-field" key={field.id}>
+                <span>{field.label}</span>
+                <div>{String(data[field.id])}{['grantDays', 'days'].includes(field.id) ? '일' : ''}</div>
+              </div>
             ))}
           </div>
         </> : <>
           <div className={`record-detail-overview${firstPhoto ? ' has-photo' : ''}`}>
-            <RecordImagePreview record={record} large />
+            <RecordImagePreview record={record} image={firstPhoto} large />
             <div className="record-detail-overview-text">
               <time>{getRecordPeriod(record)}</time>
               {weather && <span className="record-detail-weather">{weather}</span>}
@@ -45,7 +54,7 @@ export default function RecordDetailModal({ record, onClose, onEdit, onDelete })
             </div>
           </div>
           {photos.length > 0 && <div className="detail-photo-grid">
-            {photos.map((url) => <RecordImagePreview record={record} large url={url} key={url} />)}
+            {photos.map(image => <RecordImagePreview record={record} large image={image} key={image.path || image.url} />)}
           </div>}
           {record.category_id === 'workout' && <WorkoutChart key={record.id} data={data.chart} />}
           <RecordDetailFields record={record} />

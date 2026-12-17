@@ -1053,6 +1053,7 @@ h3 {
 }
 
 .photo-preview-grid img,
+.photo-preview-grid .record-image-fallback,
 .detail-photo-grid img {
   width: 82px;
   height: 82px;
@@ -4839,7 +4840,7 @@ select:focus {
 
 .record-menu-popover {
   position: fixed;
-  z-index: 95;
+  z-index: 105;
   width: 116px;
   display: grid;
   overflow: hidden;
@@ -5750,4 +5751,3 @@ select:focus {
   .compact-record-content.is-meal:not(.has-photo) .compact-record-main.has-menu { gap: 6px; }
   .compact-record-reaction { gap: 6px; }
 }
-

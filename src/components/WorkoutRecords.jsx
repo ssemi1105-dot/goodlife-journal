@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import ProgressiveRows from './ui/ProgressiveRows';
 import { formatWorkoutMonth, getWorkoutRecordDate, groupWorkoutsByMonth, summarizeWorkouts, workoutMetricNumber } from '../utils/workoutMonths';
 import { workoutDuration, workoutLocalDate, workoutTimestamp } from '../utils/workoutSummary';
 
@@ -27,10 +28,10 @@ function WorkoutTotals({ summary }) {
 export function WorkoutMonthlyList({ records, onOpenMonth }) {
   const months = useMemo(() => groupWorkoutsByMonth(records), [records]);
   return <section className="workout-month-list" aria-label="운동 월별 요약">
-    {months.map(group => <button type="button" className="workout-month-card" key={group.month} onClick={() => onOpenMonth(group.month)} aria-label={`${formatWorkoutMonth(group.month)} 운동 내역 보기`}>
+    <ProgressiveRows rows={months}>{group => <button type="button" className="workout-month-card" key={group.month} onClick={() => onOpenMonth(group.month)} aria-label={`${formatWorkoutMonth(group.month)} 운동 내역 보기`}>
       <span className="workout-month-heading"><strong>{formatWorkoutMonth(group.month)}</strong><span>{group.count}회 <span aria-hidden="true">›</span></span></span>
       <WorkoutTotals summary={group} />
-    </button>)}
+    </button>}</ProgressiveRows>
     {!months.length && <p className="empty-text">운동 기록이 없습니다.</p>}
   </section>;
 }
@@ -66,7 +67,7 @@ export function WorkoutMonthModal({ records, month, onClose, onOpenRecord }) {
       </header>
       <WorkoutTotals summary={group || summarizeWorkouts([])} />
       <div className="workout-month-entries" aria-label="날짜별 운동 내역">
-        {entries.map(record => {
+        <ProgressiveRows rows={entries} pageSize={32}>{record => {
           const data = record.data || {}, date = getWorkoutRecordDate(record);
           const time = date && data.startedAt && workoutLocalDate(data.startedAt) === date ? workoutTimestamp(data.startedAt).slice(11, 16) : '';
           const calories = workoutMetricNumber(data.caloriesKcal);
@@ -79,7 +80,7 @@ export function WorkoutMonthModal({ records, month, onClose, onOpenRecord }) {
             <strong className="workout-entry-distance">{distance(workoutMetricNumber(data.distanceMeters))}</strong>
             <span className="workout-entry-arrow" aria-hidden="true">›</span>
           </button>;
-        })}
+        }}</ProgressiveRows>
         {!entries.length && <p className="empty-text">이 달에 남아 있는 운동 기록이 없습니다.</p>}
       </div>
     </section>

@@ -1,7 +1,7 @@
 import { calcLineItemAmount, formatMoney } from '../utils/recordUtils';
 import { getDisplayData, hasValue, presentRecord } from '../utils/recordPresentation';
 import RecordCardHeader from './RecordCardHeader';
-import RecordImagePreview, { getRecordImageUrl } from './ui/RecordImagePreview';
+import RecordImagePreview, { hasRecordImage } from './ui/RecordImagePreview';
 import RatingPreview from './ui/RatingPreview';
 
 export default function RecordSummaryContent({ record, actions, showCategory }) {
@@ -9,7 +9,7 @@ export default function RecordSummaryContent({ record, actions, showCategory }) 
   const presentation = presentRecord(record);
   const rating = record.rating ?? data.rating;
   const items = record.category_id === 'shopping' && Array.isArray(data.productItems) ? data.productItems.filter((item) => item?.name) : [];
-  const hasPhoto = Boolean(getRecordImageUrl(record));
+  const hasPhoto = hasRecordImage(record);
   return (
     <div className="record-display">
       <div className={`record-preview-layout${hasPhoto ? ' has-photo' : ''}`}>

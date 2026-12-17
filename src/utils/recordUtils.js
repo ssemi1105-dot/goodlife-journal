@@ -385,7 +385,7 @@ export function flattenSearchText(record) {
     .toLowerCase();
 }
 
-export function filterRecords(records, filters = {}) {
+export function filterRecords(records, filters = {}, textByRecord) {
   const query = filters.query?.trim().normalize('NFC').toLowerCase();
   const minAmount = filters.minAmount == null || filters.minAmount === '' ? null : toNumber(filters.minAmount);
   const maxAmount = filters.maxAmount == null || filters.maxAmount === '' ? null : toNumber(filters.maxAmount);
@@ -393,15 +393,25 @@ export function filterRecords(records, filters = {}) {
 
   return records
     .filter((record) => {
-      if (query && !flattenSearchText(record).includes(query)) return false;
       if (filters.categoryId && record.category_id !== filters.categoryId) return false;
       const day = recordDate(record);
       if (filters.dateFrom && day < filters.dateFrom) return false;
       if (filters.dateTo && day > filters.dateTo) return false;
-      const amount = Math.max(recordAmount(record), toNumber(record.income_amount));
-      if (minAmount !== null && amount < minAmount) return false;
-      if (maxAmount !== null && amount > maxAmount) return false;
+      if (minAmount !== null || maxAmount !== null) {
+        const amount = Math.max(recordAmount(record), toNumber(record.income_amount));
+        if (minAmount !== null && amount < minAmount) return false;
+        if (maxAmount !== null && amount > maxAmount) return false;
+      }
       if (minRating && toNumber(record.rating) < minRating) return false;
+      if (query) {
+        // A search session owns this cache. Editing a row produces a new object.
+        let text = textByRecord?.get(record);
+        if (text === undefined) {
+          text = flattenSearchText(record);
+          textByRecord?.set(record, text);
+        }
+        if (!text.includes(query)) return false;
+      }
       return true;
     })
     .sort(newestRecordsFirst);
