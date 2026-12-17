@@ -32,6 +32,13 @@ const server = await createServer({ logLevel: 'silent', server: { host: '127.0.0
       const Component=new URLSearchParams(location.search).get('language')==='ja'?JapaneseTutor:EnglishTutor;
       createRoot(document.getElementById('root')).render(React.createElement(Component,{userId:'coaching-test',onBack(){}}));`;
     if (id.replaceAll('\\', '/').endsWith('/src/hooks/useEnglishTutor.js')) return mockHook;
+    if (id.replaceAll('\\', '/').endsWith('/src/services/tutorClient.js')) return `
+      export async function callTutor(action) {
+        window.__tutorCalls.push(action);
+        if (action === 'study-list') return {items:[]};
+        throw new Error('Unexpected API call');
+      }
+      export const callJapaneseTutor=callTutor, tutorErrorMessage=code=>code;`;
   },
   configureServer(vite) { vite.middlewares.use(async (req, res, next) => {
     if (!req.url?.startsWith('/coaching-test.html')) return next();
@@ -46,7 +53,7 @@ try {
   for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 640 }, { width: 1024, height: 768 }]) {
     const context = await browser.newContext({ viewport, isMobile: viewport.width < 600, hasTouch: true });
     await context.addInitScript(() => {
-      window.__submitted = []; window.__spoken = [];
+      window.__submitted = []; window.__spoken = []; window.__tutorCalls = [];
       Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: undefined });
       Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, value: undefined });
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
@@ -88,7 +95,10 @@ try {
       await page.screenshot({ path: `test-results/coaching-${language}-${viewport.width}.png` });
       await page.getByRole('button', { name: '학습 메뉴', exact: true }).click();
       await page.getByRole('tab', { name: /^복습/ }).click();
-      await page.getByRole('list', { name: '상황별 표현 설명' }).waitFor();
+      const review = page.getByRole('tabpanel', { name: /복습$/ });
+      await review.getByText('대화에서 배운 표현 1건', { exact: true }).click();
+      await review.getByRole('list', { name: '상황별 표현 설명' }).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.__tutorCalls), ['study-list']);
       await page.close();
     }
     assert.deepEqual(errors, []); assert.deepEqual(external, []);

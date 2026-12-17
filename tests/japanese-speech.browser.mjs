@@ -10,7 +10,13 @@ const mocks = {
     const session={id:'speech-fixture',title:'카페',opening:makeTopicOpening('cafe'),created_at:'2026-10-19T00:00:00Z'};
     export function useTutor(){return {data:{profile:{level:'starter'},sessions:[session],review:[]},session,turns:[],busy:false,loading:false,
       reload:()=>{window.__reloads++},send:async(...args)=>{window.__submitted.push(args);return true}};}`,
-  '/src/services/tutorClient.js': `export const callJapaneseTutor=()=>{throw new Error('Unexpected API call')};export const tutorErrorMessage=code=>code;`,
+  // The enabled study hook loads saved phrases on mount, independently of speech.
+  '/src/services/tutorClient.js': `export async function callJapaneseTutor(action) {
+      window.__tutorCalls.push(action);
+      if (action === 'study-list') return {items:[]};
+      throw new Error('Unexpected API call');
+    }
+    export const tutorErrorMessage=code=>code;`,
 };
 const server = await createServer({ logLevel: 'silent', server: { host: '127.0.0.1', port: 5190, strictPort: false },
   plugins: [{ name: 'isolated-japanese-speech', enforce: 'pre',
@@ -35,7 +41,7 @@ try {
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await context.addInitScript(() => {
-    window.__recognizers = []; window.__submitted = []; window.__reloads = 0;
+    window.__recognizers = []; window.__submitted = []; window.__reloads = 0; window.__tutorCalls = [];
     class Recognition {
       constructor() { this.aborts = 0; window.__recognizers.push(this); }
       start() { if (window.__startError) throw new DOMException('Test failure', window.__startError); }
@@ -70,7 +76,10 @@ try {
   const start = async () => { await mic().click(); await page.getByRole('button', { name: '준비 취소' }).waitFor(); };
   const listen = async () => { await start(); await emit('start'); await stop().waitFor(); };
 
-  await input.fill('기존 초안'); await start();
+  await input.fill('기존 초안');
+  const initialCalls = await page.evaluate(() => window.__tutorCalls);
+  assert.ok(initialCalls.length && initialCalls.every(action => action === 'study-list'));
+  await start();
   assert.equal(await page.locator('.tutor-voice-button').getAttribute('aria-pressed'), 'false');
   assert.equal(await send.isDisabled(), true);
   assert.equal(await page.evaluate(() => window.__recognizers.at(-1).lang), 'ja-JP');
@@ -140,6 +149,7 @@ try {
   await listen(); await page.getByRole('button', { name: '뒤로', exact: true }).click();
   await page.getByText('Closed', { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => window.__recognizers.at(-1).aborts > 0));
+  assert.deepEqual(await page.evaluate(() => window.__tutorCalls), initialCalls);
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   console.log('Japanese speech: start/stop, errors, timeout, retry, draft, confirmation, cleanup and 3 mobile layouts passed (mock recognition).');
 } finally { await browser?.close(); await server.close(); }
