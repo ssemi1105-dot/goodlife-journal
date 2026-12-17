@@ -10,6 +10,27 @@
   padding-top: 10px;
 }
 .calendar-screen > * { flex-shrink: 0; }
+.calendar-sync-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: -8px 4px;
+}
+.journal-ui .calendar-sync-strip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.calendar-sync-strip button span + span { color: #526378; font-weight: 500; }
+.calendar-sync-strip[data-warning="true"] button span + span { color: #b54708; font-weight: 700; }
 .calendar-screen :is(h1, h2) { margin: 0; letter-spacing: -.04em; }
 .calendar-screen :is(.calendar-header, .calendar-grid, .calendar-agenda, .calendar-dialog) button:not(.primary-button, .record-menu-trigger, .records-more) {
   background: transparent;

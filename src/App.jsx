@@ -16,6 +16,7 @@ import { CATEGORIES, CATEGORY_MAP } from './data/categoryDefinitions';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useAuth } from './hooks/useAuth';
 import { useRecords } from './hooks/useRecords';
+import { useCalendarSync } from './hooks/useCalendarSync';
 import { runTactileTransition } from './utils/tactileTransition';
 import { getInvestmentAssetKey, planInvestmentChange, recordDate, todayIso, validateInvestmentLedger } from './utils/recordUtils';
 import { MIKAN_URL } from './lib/externalLinks';
@@ -113,8 +114,12 @@ function Journal({ auth }) {
   const [navigationId] = useState(() => crypto.randomUUID());
   const active = useRef(false);
   const formSeeds = useRef(new Map());
-  const { records, events = [], recovery, ready: recordsReady = true, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
+  const { records, events = [], recovery, localRevision, ready: recordsReady = true, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
   const [view, setView] = useState('home');
+  const [focusCalendar, setFocusCalendar] = useState(false);
+  const calendarSync = useCalendarSync({
+    userId: auth.userId, revision: localRevision, onChanged: reloadRecords, calendarOpen: view === 'calendar',
+  });
   const [calendarLinkResult, setCalendarLinkResult] = useState(null);
   const [today, setToday] = useState(todayIso);
   const summaryReady = recordsReady && !settingsLoading && !settingsError;
@@ -173,6 +178,7 @@ function Journal({ auth }) {
       : null;
 
     setView(nextView);
+    setFocusCalendar(nextView === 'settings' && nextLayer === 'calendar-sync');
     if (nextView !== 'settings') setCalendarLinkResult(null);
     setUpcomingOpen(nextView === 'home' && nextLayer === 'upcoming');
     const event = eventsRef.current.find(item => item.id === navigationState?.recordId);
@@ -518,6 +524,7 @@ function Journal({ auth }) {
       {view === 'calendar' && (
         <Suspense fallback={<main className="screen" role="status">캘린더 불러오는 중…</main>}>
           <CalendarScreen
+            calendarSync={calendarSync} onSyncSettings={() => setNavigationState({ view: 'settings', layer: 'calendar-sync' })}
             date={calendarDate} today={today} onSelect={setSelectedDate}
             records={records} events={events} settings={normalizedSettings}
             ready={summaryReady}
@@ -561,6 +568,7 @@ function Journal({ auth }) {
       {view === 'settings' && (
         <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
           <SettingsScreen
+            calendarSync={calendarSync} focusCalendar={focusCalendar}
             userId={auth.userId}
             calendarLinkResult={calendarLinkResult}
             onDismissCalendarResult={() => setCalendarLinkResult(null)}

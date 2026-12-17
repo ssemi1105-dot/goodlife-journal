@@ -14,9 +14,17 @@ const messages = {
   conflict: '이 Google 계정으로는 연결할 수 없어요. 본인만 사용하는 다른 계정을 선택해주세요.',
   busy: '다른 연결 요청을 처리하고 있어요. 잠시 후 다시 확인해주세요.',
   config_error: 'Google 캘린더 연결을 위한 서버 설정이 필요해요.',
-  invalid_grant: 'Google 승인이 만료됐어요. 다시 연결해주세요.',
+  invalid_grant: 'Google 승인이 만료됐어요. 같은 계정으로 권한을 다시 승인해주세요.',
   unavailable: '연결 상태를 확인할 수 없어요. 네트워크와 서버 설정을 확인해주세요.',
-  google_error: 'Google 계정 연결을 완료하지 못했어요. 잠시 후 다시 확인해주세요.',
+  google_error: 'Google 요청을 완료하지 못했어요. 잠시 후 다시 시도해주세요.',
+  sync_disabled: '동기화가 꺼져 있어요. 연결 상태를 다시 확인해주세요.',
+  connection_changed: '다른 화면에서 Google 연결이 바뀌었어요. 계정을 다시 확인해주세요.',
+  calendar_missing: 'Google에서 전용 캘린더를 찾을 수 없어요. Google 계정과 캘린더 접근 권한을 확인해주세요.',
+  remote_conflict: 'Google에서 일정이 바뀌었어요. 다시 동기화해주세요.',
+  remote_missing: 'Google에서 일정이 사라졌어요. 다시 동기화해주세요.',
+  rate_limited: 'Google 요청이 많아요. 잠시 후 다시 동기화해주세요.',
+  sync_error: '동기화를 마치지 못했어요. 잠시 후 다시 동기화해주세요.',
+  stale_conflict: '선택하는 동안 일정이 바뀌었어요. 다시 동기화한 뒤 확인해주세요.',
 };
 export function calendarResult(code) {
   return code ? { success: code === 'connected', message: Object.hasOwn(messages, code) ? messages[code] : messages.google_error } : null;
@@ -35,7 +43,7 @@ async function accessToken(userId) {
 async function request(userId, body) {
   const token = await accessToken(userId);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), body.action === 'status' ? 12000 : 35000);
+  const timeout = setTimeout(() => controller.abort(), body.action === 'status' ? 12000 : body.action === 'sync' ? 90000 : 35000);
   let response, data;
   try {
     response = await fetch(SUPABASE_URL + '/functions/v1/google-calendar-connect', {
@@ -56,16 +64,47 @@ async function request(userId, body) {
   return data;
 }
 
+function validSync(data) {
+  return typeof data?.enabled === 'boolean' && (data.lastSyncedAt == null
+    || (typeof data.lastSyncedAt === 'string' && Number.isFinite(Date.parse(data.lastSyncedAt))));
+}
+
+function validConflict(conflict) {
+  return typeof conflict?.id === 'string' && conflict.id && (conflict.local || conflict.google)
+    && [conflict.local, conflict.google].every(event => event === null
+      || ['title', 'date', 'endDate', 'startTime', 'endTime'].every(key => typeof event?.[key] === 'string'));
+}
+
 export async function getCalendarStatus(userId) {
   try {
     const data = await request(userId, { action: 'status' });
     if (typeof data.connected !== 'boolean' || typeof data.configured !== 'boolean'
+      || (data.sync != null && (!validSync(data.sync) || !Number.isFinite(Date.parse(data.connectedAt))))
       || (data.connected && typeof data.email !== 'string')) throw failure('unavailable');
     return data;
   } catch (error) {
     if (error.code === 'config_error') return { connected: false, configured: false };
     throw error;
   }
+}
+
+export async function syncCalendar(userId, { enable, recreate, resolve, connectedAt } = {}) {
+  const result = await request(userId, {
+    action: 'sync', connectedAt,
+    ...(enable ? { enable: true } : {}),
+    ...(recreate ? { recreate: true } : {}),
+    ...(resolve ? { resolve: { id: resolve.id, choice: resolve.choice } } : {}),
+  });
+  if (!validSync(result) || !result.enabled || typeof result.more !== 'boolean' || typeof result.changed !== 'boolean'
+    || !Array.isArray(result.conflicts) || !result.conflicts.every(validConflict)
+    || !Number.isInteger(result.skipped) || result.skipped < 0) throw failure('sync_error');
+  return result;
+}
+
+export async function pauseCalendar(userId, connectedAt) {
+  const result = await request(userId, { action: 'pause', connectedAt });
+  if (!validSync(result) || result.enabled) throw failure('sync_error');
+  return result;
 }
 
 export async function startCalendarLink(userId, active = () => true) {
@@ -89,8 +128,8 @@ export async function startCalendarLink(userId, active = () => true) {
   location.assign(url.href);
 }
 
-export async function disconnectCalendar(userId) {
-  const result = await request(userId, { action: 'disconnect' });
+export async function disconnectCalendar(userId, connectedAt) {
+  const result = await request(userId, { action: 'disconnect', connectedAt });
   try { sessionStorage.removeItem(PENDING); } catch { /* The server has already invalidated it. */ }
   return { revoked: result.revoked === true };
 }
@@ -106,8 +145,13 @@ export async function finishCalendarLink(params) {
   await accessToken(userId);
   let result = 'expired';
   if (expiresAt > Date.now()) {
-    if (params.has('error')) result = params.get('error') === 'access_denied' ? 'cancelled' : 'google_error';
-    else if (params.getAll('code').length === 1 && params.get('code')) {
+    if (params.has('error')) {
+      result = params.get('error') === 'access_denied' ? 'cancelled' : 'google_error';
+      // Only clear our own pending claim. A newer attempt on another device
+      // has a different state and verifier. The server also enforces expiry.
+      try { await request(userId, { action: 'cancel', state, verifier }); }
+      catch { /* An interrupted cancellation still expires on the server. */ }
+    } else if (params.getAll('code').length === 1 && params.get('code')) {
       try {
         const data = await request(userId, { action: 'complete', code: params.get('code'), state, verifier });
         result = data.connected === true ? 'connected' : 'google_error';

@@ -142,6 +142,8 @@ try {
   const cancel = await start(true);
   await finish(cancel, { error:'access_denied', error_description:'never-show-this' });
   await panel.getByText(/취소했어요/).waitFor();
+  assert.equal(db.rows.get(A).pending_phase, null);
+  assert.ok(requests.some(row => row.action === 'cancel'));
   await panel.getByText('alice@example.invalid').waitFor();
   assert.equal(google.exchanges.length, 1);
   assert.doesNotMatch(await panel.innerText(), /never-show-this/);

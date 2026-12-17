@@ -85,8 +85,9 @@ test('connection uses the JWT owner and server redirect, stores no verifier or p
   assert.ok(saved.refresh_ciphertext);
   assert.doesNotMatch(JSON.stringify(saved), /access-alice|refresh-alice|mock-secret|mock-server-key/);
   assert.equal(db.rows.has(B), false);
-  assert.deepEqual(await post({ ...status, ...spoof }), { configured:true, connected:true, email:'alice@example.invalid' });
-  assert.equal(db.log.at(-1).fields, 'user_id,email');
+  assert.deepEqual(await post({ ...status, ...spoof }), { configured:true, connected:true, email:'alice@example.invalid',
+    connectedAt:saved.connected_at, sync: { enabled:false, lastSyncedAt:null } });
+  assert.equal(db.log.at(-1).fields, 'user_id,email,connected_at,sync_enabled,sync_last_at');
   assert.deepEqual(await post({ ...status, userId:A }, 'bob'), { configured:true, connected:false });
   await post({ ...disconnect, userId:A }, 'bob');
   assert.equal(db.rows.get(A), saved);
@@ -158,7 +159,8 @@ test('denied consent, switching identity and duplicate-account attempts leave th
   await post(await start('bob'), 'bob');
   await post({ ...await start(), code:'renewed' });
   assert.notEqual(db.rows.get(A).refresh_ciphertext, original.refresh_ciphertext);
-  assert.deepEqual(await post(disconnect), { revoked:true });
+  assert.deepEqual(await post(disconnect, 'alice', 409), fail('connection_changed'));
+  assert.deepEqual(await post({ ...disconnect, connectedAt:db.rows.get(A).connected_at }), { revoked:true });
   assert.deepEqual(google.revoked, ['refresh-renewed']);
   assert.equal(db.rows.has(A), false);
   assert.equal(db.rows.get(B).google_subject, 'sub-bob');
@@ -170,7 +172,7 @@ test('an unavailable revocation endpoint still clears the local link and reports
   const wait = Promise.withResolvers();
   const claimed = Promise.withResolvers();
   google.onRevoke = async () => { claimed.resolve(); await wait.promise; throw new Error('offline'); };
-  const inFlight = post(disconnect);
+  const inFlight = post({ ...disconnect, connectedAt:db.rows.get(A).connected_at });
   await claimed.promise;
   assert.equal(db.rows.get(A).pending_phase, 'disconnecting');
   assert.deepEqual(await post({action:'start', challenge}, 'alice', 409), fail('busy'));
@@ -180,6 +182,28 @@ test('an unavailable revocation endpoint still clears the local link and reports
   assert.deepEqual(await post(status), { connected:false, configured:true });
   assert.deepEqual(await post(disconnect), { revoked:true });
   assert.deepEqual(google.revoked, ['refresh-alice']);
+});
+
+test('OAuth cancellation checks the current owner, state and PKCE proof, without blocking the previous grant', async () => {
+  const { db, post, start, google } = fixture();
+  const cancel = ({ state, verifier }) => ({ action:'cancel', state, verifier });
+  const initial = await start();
+  await post(cancel(initial));
+  assert.equal(db.rows.has(A), false);
+  await post(await start());
+  const original = db.rows.get(A);
+  const old = cancel(await start()), current = cancel(await start());
+  assert.deepEqual(await post(old, 'alice', 400), fail('expired'));
+  assert.deepEqual(await post(current, 'bob', 400), fail('expired'));
+  assert.deepEqual(await post({ ...current, verifier:'n'.repeat(43) }, 'alice', 400), fail('expired'));
+  assert.equal(db.rows.get(A).pending_phase, 'pending');
+  assert.deepEqual(await post(current), {cancelled:true});
+  const linked = db.rows.get(A);
+  assert.equal(linked.pending_phase, null);
+  assert.equal(linked.refresh_ciphertext, original.refresh_ciphertext);
+  assert.deepEqual(await post(current, 'alice', 400), fail('expired'));
+  assert.equal(google.exchanges.length, 1);
+  assert.deepEqual(google.revoked, []);
 });
 
 test('missing server configuration and storage errors never leak credentials or infrastructure details', async () => {

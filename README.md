@@ -7,7 +7,7 @@
 - 이메일 회원가입과 로그인, 사용자별 기록 및 설정 분리
 - 26개 카테고리와 카테고리별 입력 폼
 - 생활 기록과 개인 일정을 함께 보는 캘린더
-- [Google 계정 개별 연결과 해제](docs/GOOGLE_CALENDAR_SETUP.md) 지원. 별도 서버 설정이 필요하며 일정 동기화는 9단계에서 추가합니다.
+- [Google 전용 캘린더](docs/GOOGLE_CALENDAR_SETUP.md)에 개인 일정을 양방향으로 동기화하고, 날짜가 있는 생활 기록을 표시합니다. 사용자별로 설정에서 시작하거나 일시 정지할 수 있습니다.
 - 지출/수입 집계, 검색과 필터, 카테고리 표시 및 집계 설정
 - 0.5점 단위 별점, 사진 압축 업로드와 비공개 Storage
 - TMDB 작품 검색, 한국투자 현재가 조회, 쇼핑 영수증 OCR
@@ -47,7 +47,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 - `admin-list-users`: 관리자 회원 목록
 - `friend-actions`: 친구 요청과 수락/거절
 - `shared-video-reactions`: 친구의 영상시청 반응 조회
-- `google-calendar-connect`는 Google 계정 연결, 재승인과 해제를 처리합니다. 신규·기존 프로젝트 모두 [전용 SQL과 서버 설정](docs/GOOGLE_CALENDAR_SETUP.md)을 적용한 후 이 함수를 별도로 배포합니다.
+- `google-calendar-connect`는 Google 계정 연결, 재승인, 해제와 일정 동기화를 처리합니다. [연결과 동기화용 SQL](docs/GOOGLE_CALENDAR_SETUP.md)을 순서대로 적용한 후 이 함수를 별도로 배포합니다.
 
 필요한 사용자 설정 secret:
 

@@ -32,6 +32,9 @@ export function useRecords(userId) {
   const [state, setState] = useState({ account: null, records: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Only local writes wake the sync worker. Reloading after a Google pull must
+  // never cause a new round trip by itself.
+  const [localRevision, setLocalRevision] = useState(0);
   const activeAccount = useRef(account);
   const pendingLoad = useRef(null);
   const ready = state.account === account && Boolean(state.complete);
@@ -99,6 +102,7 @@ export function useRecords(userId) {
   function patchState(record, removed = false) {
     if (activeAccount.current !== account || record.user_id !== userId) return;
     pendingLoad.current?.set(record.id, removed ? null : record);
+    setLocalRevision(current => current + 1);
     setState((current) => ({ account, complete: current.account === account && current.complete, records: sortRecords([
       ...(removed ? [] : [record]),
       ...(current.account === account ? current.records : []).filter((item) => item.id !== record.id),
@@ -178,6 +182,7 @@ export function useRecords(userId) {
     } finally {
       // A timed-out insert may have committed. Reconcile before a retry.
       await loadRecords();
+      if (activeAccount.current === account) setLocalRevision(current => current + 1);
     }
   }
 
@@ -217,5 +222,5 @@ export function useRecords(userId) {
   }
 
   const recovery = { trash, recoverRecord, purgeRecord, previewBackup, importBackup };
-  return { records, events, recovery, ready, loading, error, saveRecord, deleteRecord, importWorkout, exportRecords, reloadRecords: loadRecords, backfillMissingWeather };
+  return { records, events, recovery, localRevision, ready, loading, error, saveRecord, deleteRecord, importWorkout, exportRecords, reloadRecords: loadRecords, backfillMissingWeather };
 }

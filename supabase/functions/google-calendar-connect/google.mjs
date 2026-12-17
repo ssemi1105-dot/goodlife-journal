@@ -60,11 +60,41 @@ async function request(fetchImpl, url, init) {
   }
 }
 
+function checkToken({ status, data }, previousScopes) {
+  if (status === 429) fail('rate_limited');
+  if (status !== 200 || data?.error) {
+    if (data?.error === 'invalid_grant') fail('invalid_grant');
+    if (data?.error === 'invalid_client') fail('config_error');
+    fail('google_error');
+  }
+  if (!string(data?.access_token) || (data.token_type && !/^Bearer$/i.test(data.token_type))) fail('google_error');
+  // An omitted scope on renewal inherits the original grant (RFC 6749 §5.1).
+  const scopes = data.scope === undefined && Array.isArray(previousScopes)
+    ? previousScopes : string(data.scope) ? [...new Set(data.scope.trim().split(/\s+/))] : [];
+  if (!scopes.includes(CALENDAR) || !scopes.includes('openid')
+    || !(scopes.includes('email') || scopes.includes(EMAIL))) fail('missing_scope');
+  return scopes;
+}
+
+async function identity(accessToken, fetchImpl) {
+  // Resolve identity with the access token received directly from Google.
+  // Never identify a user by their (changeable) email or an unverified JWT.
+  const profile = await request(fetchImpl, USERINFO, {
+    method: 'GET', headers: { Authorization: 'Bearer ' + accessToken },
+  });
+  if (profile.status === 429) fail('rate_limited');
+  const { sub, email, email_verified } = profile.data || {};
+  if (profile.status !== 200 || !string(sub) || !/^[\x21-\x7e]{1,255}$/.test(sub)
+    || !string(email) || email.length > 320 || !/^[^@\s]+@[^@\s]+$/.test(email)
+    || !(email_verified === true || email_verified === 'true')) fail('identity_failed');
+  return { subject: sub, email };
+}
+
 export async function exchangeGoogle(config, code, verifier, fetchImpl = fetch) {
   checkClient(config);
   if (!string(config.clientSecret)) fail('config_error');
   if (!string(code) || !string(verifier) || !/^[a-zA-Z0-9._~-]{43,128}$/.test(verifier)) fail('invalid_grant');
-  const { status, data } = await request(fetchImpl, TOKEN, post({
+  const result = await request(fetchImpl, TOKEN, post({
     grant_type: 'authorization_code',
     client_id: config.clientId,
     client_secret: config.clientSecret,
@@ -72,28 +102,26 @@ export async function exchangeGoogle(config, code, verifier, fetchImpl = fetch) 
     code,
     code_verifier: verifier,
   }));
-  if (status !== 200 || data?.error) {
-    if (data?.error === 'invalid_grant') fail('invalid_grant');
-    if (data?.error === 'invalid_client') fail('config_error');
-    fail('google_error');
-  }
-  if (!string(data?.access_token) || (data.token_type && !/^Bearer$/i.test(data.token_type))) fail('google_error');
-  // Google commonly expands the requested 'email' scope to its full URI.
-  const scopes = string(data.scope) ? [...new Set(data.scope.trim().split(/\s+/))] : [];
-  if (!scopes.includes(CALENDAR) || !scopes.includes('openid')
-    || !(scopes.includes('email') || scopes.includes(EMAIL))) fail('missing_scope');
-  if (!string(data.refresh_token)) fail('missing_refresh_token');
+  const scopes = checkToken(result);
+  const { access_token, refresh_token } = result.data;
+  if (!string(refresh_token)) fail('missing_refresh_token');
+  return { ...await identity(access_token, fetchImpl), refreshToken: refresh_token, scopes };
+}
 
-  // Resolve identity with the access token received directly from Google.
-  // Never identify a user by their (changeable) email or an unverified JWT.
-  const profile = await request(fetchImpl, USERINFO, {
-    method: 'GET', headers: { Authorization: 'Bearer ' + data.access_token },
-  });
-  const { sub, email, email_verified } = profile.data || {};
-  if (profile.status !== 200 || !string(sub) || !/^[\x21-\x7e]{1,255}$/.test(sub)
-    || !string(email) || email.length > 320 || !/^[^@\s]+@[^@\s]+$/.test(email)
-    || !(email_verified === true || email_verified === 'true')) fail('identity_failed');
-  return { subject: sub, email, refreshToken: data.refresh_token, scopes };
+// Called only by the server's Calendar transport. Never return the short-lived
+// credential to the browser or store it alongside the encrypted refresh token.
+export async function refreshGoogle(config, userId, row, fetchImpl = fetch) {
+  if (!string(config?.clientId) || !string(config.clientSecret)) fail('config_error');
+  if (!row?.google_subject || row.user_id !== userId) fail('account_mismatch');
+  const refresh = await decryptRefresh(config, userId, row.google_subject, row.refresh_ciphertext);
+  const result = await request(fetchImpl, TOKEN, post({
+    grant_type: 'refresh_token', client_id: config.clientId, client_secret: config.clientSecret,
+    refresh_token: refresh,
+  }));
+  checkToken(result, row.scopes);
+  const access = result.data.access_token;
+  if ((await identity(access, fetchImpl)).subject !== row.google_subject) fail('account_mismatch');
+  return access;
 }
 
 export async function revokeGoogle(refreshToken, fetchImpl = fetch) {

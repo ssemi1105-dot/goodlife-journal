@@ -63,6 +63,8 @@ export default function SettingsScreen({
   records = [],
   events = [],
   calendarLinkResult,
+  calendarSync,
+  focusCalendar,
   onDismissCalendarResult,
   recordsReady = true,
   isOwner = false,
@@ -94,8 +96,8 @@ export default function SettingsScreen({
   }, [userId]);
 
   useEffect(() => {
-    if (linkResult) setOpenSections(previous => ({ ...previous, integrations: true }));
-  }, [linkResult]);
+    if (linkResult || focusCalendar) setOpenSections(previous => ({ ...previous, integrations: true }));
+  }, [linkResult, focusCalendar]);
 
   const countByCategory = useMemo(() => {
     const counts = Object.create(null);
@@ -371,7 +373,8 @@ export default function SettingsScreen({
         onToggle={toggleSettingsSection}
         className="integration-panel"
       >
-        <GoogleCalendarConnection key={userId} userId={userId} result={linkResult} onDismissResult={onDismissCalendarResult} />
+        {calendarSync && <GoogleCalendarConnection key={userId} result={linkResult} onDismissResult={onDismissCalendarResult}
+          calendarSync={calendarSync} focusCalendar={focusCalendar} />}
         <fieldset className="reminder-settings" disabled={settingsBlocked}>
         <p className="muted">지정한 날짜가 없는 달에는 그달 마지막 날에 알려드려요.</p>
         <div className="settings-row reminder-setting-row">

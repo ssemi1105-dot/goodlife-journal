@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Image, Plus, Repeat2, Trash2, UsersRound, X } from 'lucide-react';
+import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Image, Plus, RefreshCw, Repeat2, Trash2, UsersRound, X } from 'lucide-react';
 import { buildCalendarMonth } from '../utils/calendar';
 import { isoDay, monthLength, monthlyDate, recordDateRange } from '../utils/calendarDates';
 import { isOwnedPhotoPath, useRecordPhoto } from '../hooks/useRecordPhoto';
@@ -149,7 +149,24 @@ function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready })
   </section>;
 }
 
-export default function CalendarScreen({ date, today, onSelect, records, events, settings, ready,
+function SyncStrip({ sync, onSettings }) {
+  if (!sync?.enabled) return null;
+  const { syncing, conflicts, error, lastSyncedAt } = sync;
+  const text = syncing ? '동기화 중…' : conflicts.length ? '변경 확인 ' + conflicts.length + '건'
+    : error ? '동기화 확인 필요' : lastSyncedAt
+      ? new Date(lastSyncedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '동기화 대기 중';
+  return <div className="calendar-sync-strip" data-warning={Boolean(error || conflicts.length)}>
+    <button type="button" onClick={onSettings} aria-label={'Google 동기화 설정 열기 · ' + text}>
+      <span>Google</span><span>{text}</span><ChevronRight size={14} aria-hidden="true" />
+    </button>
+    <button type="button" disabled={syncing} onClick={sync.syncNow} aria-label="Google 캘린더 지금 동기화">
+      <RefreshCw size={14} aria-hidden="true" />동기화
+    </button>
+  </div>;
+}
+
+export default function CalendarScreen({ date, today, onSelect, records, events, settings, ready, calendarSync, onSyncSettings,
   onOpen, onEdit, onDelete, onAdd, onRegister, editor, onEvent, onSaveEvent, onClose }) {
   const month = date.slice(0, 7);
   const year = Number(month.slice(0, 4));
@@ -198,6 +215,7 @@ export default function CalendarScreen({ date, today, onSelect, records, events,
       <input type="month" value={month} min="0001-01" max="9999-12" onChange={e => changeMonth(e.target.value)} />
     </label>}
     <MonthGrid {...{ month, date, today, days, plans, onSelect, ready }} photos={showPhotos ? photos : null} />
+    <SyncStrip sync={calendarSync} onSettings={onSyncSettings} />
     <section className="calendar-agenda" aria-labelledby="calendar-day">
       <header aria-live="polite">
         <h2 id="calendar-day">{dayNo}일 {WEEK[weekday(date)]}요일{ready && rows.length > 0 && <small>기록 {rows.length}건</small>}</h2>
