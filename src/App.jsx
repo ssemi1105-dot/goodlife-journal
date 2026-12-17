@@ -9,6 +9,7 @@ import CategoryBrowser from './components/CategoryBrowser';
 import { CalendarDays, House, LayoutGrid, Plus, Settings } from 'lucide-react';
 import { isReminderDay, recordDateSeed } from './utils/calendarDates';
 import { EVENT_CATEGORY } from './utils/personalEvents';
+import { takeCalendarResult } from './services/calendarReturn';
 import { KpassMonthModal } from './components/KpassRecords';
 import { WorkoutMonthModal } from './components/WorkoutRecords';
 import { CATEGORIES, CATEGORY_MAP } from './data/categoryDefinitions';
@@ -16,7 +17,7 @@ import { useAppSettings } from './hooks/useAppSettings';
 import { useAuth } from './hooks/useAuth';
 import { useRecords } from './hooks/useRecords';
 import { runTactileTransition } from './utils/tactileTransition';
-import { deriveRecordColumns, getInvestmentAssetKey, todayIso, validateInvestmentLedger } from './utils/recordUtils';
+import { getInvestmentAssetKey, planInvestmentChange, recordDate, todayIso, validateInvestmentLedger } from './utils/recordUtils';
 import { MIKAN_URL } from './lib/externalLinks';
 
 const EMPTY_FILTERS = { query: '', dateFrom: '', dateTo: '', minAmount: '', maxAmount: '', minRating: '' };
@@ -114,6 +115,7 @@ function Journal({ auth }) {
   const formSeeds = useRef(new Map());
   const { records, events = [], recovery, ready: recordsReady = true, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
   const [view, setView] = useState('home');
+  const [calendarLinkResult, setCalendarLinkResult] = useState(null);
   const [today, setToday] = useState(todayIso);
   const summaryReady = recordsReady && !settingsLoading && !settingsError;
   const [selectedDate, setSelectedDate] = useState(null);
@@ -171,6 +173,7 @@ function Journal({ auth }) {
       : null;
 
     setView(nextView);
+    if (nextView !== 'settings') setCalendarLinkResult(null);
     setUpcomingOpen(nextView === 'home' && nextLayer === 'upcoming');
     const event = eventsRef.current.find(item => item.id === navigationState?.recordId);
     setEventEditor(nextView === 'calendar' && nextLayer === 'event' && (!navigationState.recordId || event)
@@ -267,6 +270,12 @@ function Journal({ auth }) {
       view: 'home',
     };
     window.history.replaceState(homeState, '', window.location.href);
+
+    const calendarResult = takeCalendarResult(auth.userId);
+    if (calendarResult) {
+      setCalendarLinkResult(calendarResult);
+      setNavigationState({ view: 'settings' });
+    }
 
     function handlePopState(event) {
       if (event.state?.[APP_HISTORY_KEY] !== navigationId) {
@@ -427,11 +436,7 @@ function Journal({ auth }) {
 
     if (categoryId === 'investment') {
       const ledgerRecords = await exportRecords();
-      const candidate = { ...existingRecord, id: existingRecord?.id || draftId,
-        created_at: existingRecord?.created_at || new Date().toISOString(), category_id: categoryId,
-        ...deriveRecordColumns(categoryId, formData), data: formData };
-      const affected = new Set([getInvestmentAssetKey(formData), getInvestmentAssetKey(existingRecord?.data || {})]);
-      validateInvestmentLedger([...ledgerRecords.filter((record) => record.id !== candidate.id), candidate], affected);
+      planInvestmentChange(ledgerRecords, formData, existingRecord, draftId);
     }
 
     await saveRecord(categoryId, formData, existingRecord, draftId);
@@ -470,7 +475,8 @@ function Journal({ auth }) {
           today={today}
           onOpenCalendar={openToday}
           onUpcoming={() => setNavigationState({ view: 'home', layer: 'upcoming' })}
-          hasTodayEvent={events.some(({ data }) => data?.date <= today && (data.endDate || data.date) >= today)}
+          hasTodayEvent={events.some(({ data }) => data?.date <= today && (data.endDate || data.date) >= today)
+            || records.some(row => row.category_id === 'meeting' && recordDate(row) === today)}
           homePriority={normalizedSettings.finance_modes?.__home_priority}
           records={records}
           settings={normalizedSettings}
@@ -556,6 +562,8 @@ function Journal({ auth }) {
         <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
           <SettingsScreen
             userId={auth.userId}
+            calendarLinkResult={calendarLinkResult}
+            onDismissCalendarResult={() => setCalendarLinkResult(null)}
             events={events}
             profile={auth.profile}
             settings={normalizedSettings}

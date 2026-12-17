@@ -75,6 +75,10 @@ try {
     const req = route.request();
     const url = new URL(req.url());
     if (url.origin === new URL(base).origin) {
+      if (url.pathname === '/functions/v1/google-calendar-connect') {
+        if (req.postDataJSON().action !== 'status') errors.push('Unexpected calendar mutation');
+        return route.fulfill({ json: { connected: false, configured: false } });
+      }
       if (url.pathname !== '/functions/v1/friend-actions') return route.continue();
       if (req.postDataJSON().action !== 'list') errors.push('Unexpected friend mutation');
       return route.fulfill({ json: { friends: [] } });

@@ -5,6 +5,10 @@ const PhotoContext = createContext(null);
 const SIGN_SECONDS = 3600;
 const CACHE_LIMIT = 160;
 
+export function isOwnedPhotoPath(userId, path) {
+  return Boolean(userId) && typeof path === 'string' && path.startsWith(userId + '/') && !path.split('/').includes('..');
+}
+
 // Each upload gets a unique path. Share the URL across list, detail and edit views,
 // but never across account sessions. No signed URL is attached to a record.
 function createPhotoLoader(userId) {
@@ -50,7 +54,7 @@ function createPhotoLoader(userId) {
   }
 
   return function subscribe(path, publish) {
-    if (!userId || typeof path !== 'string' || !path.startsWith(userId + '/') || path.split('/').includes('..')) {
+    if (!isOwnedPhotoPath(userId, path)) {
       publish(null);
       return;
     }

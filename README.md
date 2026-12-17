@@ -5,7 +5,9 @@
 ## 주요 기능
 
 - 이메일 회원가입과 로그인, 사용자별 기록 및 설정 분리
-- 23개 카테고리와 카테고리별 입력 폼
+- 26개 카테고리와 카테고리별 입력 폼
+- 생활 기록과 개인 일정을 함께 보는 캘린더
+- [Google 계정 개별 연결과 해제](docs/GOOGLE_CALENDAR_SETUP.md) 지원. 별도 서버 설정이 필요하며 일정 동기화는 9단계에서 추가합니다.
 - 지출/수입 집계, 검색과 필터, 카테고리 표시 및 집계 설정
 - 0.5점 단위 별점, 사진 압축 업로드와 비공개 Storage
 - TMDB 작품 검색, 한국투자 현재가 조회, 쇼핑 영수증 OCR
@@ -45,6 +47,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 - `admin-list-users`: 관리자 회원 목록
 - `friend-actions`: 친구 요청과 수락/거절
 - `shared-video-reactions`: 친구의 영상시청 반응 조회
+- `google-calendar-connect`는 Google 계정 연결, 재승인과 해제를 처리합니다. 신규·기존 프로젝트 모두 [전용 SQL과 서버 설정](docs/GOOGLE_CALENDAR_SETUP.md)을 적용한 후 이 함수를 별도로 배포합니다.
 
 필요한 사용자 설정 secret:
 
@@ -88,7 +91,7 @@ Vercel에는 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`만 설정합니다. �
 - 제외: 이메일·이름·사용자 ID·비밀번호·토큰·API 키·원본 오류 메시지/스택·요청/응답 본문·헤더·전체 URL/쿼리·개인 기록. 일기/튜터/Storage 요청은 계측하지 않습니다. 인증 요청은 내용이나 재시도/취소 방식을 변경하지 않고 상태만 관찰합니다.
 - 저장 제한/용량 부족이면 진단은 메모리에만 남습니다. 안내가 보일 때 창을 닫기 전에 파일을 받으세요. 여러 탭의 동시 기록은 최선 노력 방식이며 일부 이벤트가 누락될 수 있습니다.
 - 해석: `restore_timeout` 앞의 `http_started` 이후 `http_slow`는 요청 응답 지연, `http_finished`의 4xx/5xx는 인증 서버 응답, `http_failed`는 네트워크/취소 오류의 단서입니다. 요청 없이 대기하는 경우 `lock_snapshot`과 `visibility_changed`를 함께 확인합니다. `session_ready`는 복원 결과이며 `hasSession: false`는 정상 비로그인일 수도 있습니다.
-- 이번 변경에는 SQL 적용/Edge Function 재배포가 필요 없습니다. GitHub push 후 Vercel에서 v0.3.3 배포를 확인합니다.
+- v0.3.3 로그인 진단 기능에는 별도 SQL 적용이나 Edge Function 재배포가 필요 없습니다.
 
 검증: `npm test`, `npm run build`, Playwright가 준비된 환경의 `node tests/auth-recovery.browser.mjs`. 브라우저 테스트는 격리된 가짜 계정과 모의 API만 사용합니다. 이전 로딩 동작은 `AUTH_BASELINE=1`로 재현할 수 있습니다.
 

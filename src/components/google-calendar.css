@@ -1,0 +1,94 @@
+.google-calendar-connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 10px;
+  padding: 12px 0 18px;
+  margin-bottom: 4px;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+  color: #4e5968;
+  line-height: 1.55;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.google-calendar-connection header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+}
+.google-calendar-connection h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.google-calendar-connection header span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--app-bg);
+  color: #4e5968;
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 620;
+}
+.google-calendar-connection header .gc-linked { color: #037964; background: #e8f9f5; }
+.google-calendar-connection .gc-email { color: var(--text); font-size: 15px; font-weight: 620; }
+.google-calendar-connection p { margin: 0; }
+.google-calendar-connection .gc-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 2px 5px 12px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.google-calendar-connection .gc-result[role=alert],
+.google-calendar-connection .gc-error { color: #ad3443; }
+.google-calendar-connection .gc-result[role=alert] { background: #fff0f1; }
+.google-calendar-connection .gc-result button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.google-calendar-connection .gc-manual a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+.google-calendar-connection .gc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.google-calendar-connection .gc-actions button {
+  flex: 1 1 106px;
+  min-width: 0;
+  min-height: 45px;
+  padding: 10px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--surface-pressed);
+  color: #4e5968;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.google-calendar-connection .gc-actions .gc-connect { background: var(--accent-strong); color: white; }
+.google-calendar-connection .gc-actions .gc-renew { background: var(--accent-soft); color: var(--accent-strong); }
+.google-calendar-connection .gc-actions .gc-remove { background: #ffeff1; color: #b33243; }
+.google-calendar-connection .gc-actions button:disabled { opacity: .6; }

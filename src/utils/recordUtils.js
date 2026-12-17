@@ -1,4 +1,5 @@
 import { CATEGORY_MAP, DEFAULT_FINANCE_MODES } from '../data/categoryDefinitions';
+import { validDate } from './isoDate';
 import { travelCosts } from './travelCosts';
 
 export function todayIso(date = new Date()) {
@@ -166,6 +167,11 @@ export function calcAnnualLeave(records = [], year) {
   return { grantDays, usedDays, remainDays, usedRate };
 }
 
+export function getMeetingName(record) {
+  const name = record.data?.meetingName;
+  return typeof name === 'string' && name.trim() ? name : record.title || '';
+}
+
 export function getRecordTitle(categoryId, data = {}) {
   const category = CATEGORY_MAP[categoryId];
   if (!category) return data.title || '기록';
@@ -217,9 +223,14 @@ export function isMovieRecord(data = {}) {
   return (data.title?.mediaType || data.title?.tmdbMediaType || data.tmdbMediaType) === 'movie';
 }
 
-// Older movie rows can have a hidden range left over from another title.
 export function recordDate(record) {
   const data = record.data || {};
+  // A meeting has one editable date. Older rows may have a different indexed day.
+  if (record.category_id === 'meeting') {
+    if (validDate(data.date)) return data.date;
+    return validDate(record.occurred_on) ? record.occurred_on : '';
+  }
+  // Older movie rows can have a hidden range left over from another title.
   if (record.category_id === 'video' && isMovieRecord(data)) {
     return data.date || record.occurred_on || data.startDate || data.endDate || '';
   }
@@ -258,6 +269,7 @@ export function deriveRecordColumns(categoryId, formData = {}) {
   if (categoryId === 'kpass') amount = calcKpass(formData).netCost;
   if (categoryId === 'annual_leave') amount = 0;
   let occurred_on = occurredOn;
+  if (categoryId === 'meeting') occurred_on = validDate(formData.date) ? formData.date : todayIso();
   if (categoryId === 'video' && isMovieRecord(formData)) occurred_on = formData.date || occurredOn;
   if (categoryId === 'investment' && getInvestmentRecordType(formData) === 'sell') {
     occurred_on = formData.sellDate || occurredOn;
@@ -468,30 +480,65 @@ export function formatInvestmentValue(value, market, unitPrice = false) {
   return unitPrice ? `${price.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}원` : formatMoney(price);
 }
 
-export function validateInvestmentLedger(records = [], assetKeys = null) {
-  const balances = new Map();
-  const affected = assetKeys ? new Set(assetKeys) : null;
-  const ordered = records.filter((record) => record.category_id === 'investment')
+function orderedTrades(records, affected) {
+  return records.filter(record => record.category_id === 'investment'
+    && (!affected || affected.has(getInvestmentAssetKey(record.data || {}))))
     .sort((a, b) => `${a.occurred_on || ''}${a.created_at || ''}${a.id || ''}`.localeCompare(`${b.occurred_on || ''}${b.created_at || ''}${b.id || ''}`));
+}
+
+function checkTradeBalances(ordered, newBuy = null) {
+  const balances = new Map();
+  let beforeNewBuy = Boolean(newBuy);
+  let warning = '';
   for (const record of ordered) {
+    if (record === newBuy) beforeNewBuy = false;
     const data = record.data || {};
     const type = getInvestmentRecordType(data);
     const key = getInvestmentAssetKey(data);
-    if (type === 'watch' || (affected && !affected.has(key))) continue;
+    if (type === 'watch') continue;
     const quantity = toNumber(type === 'sell' ? data.soldQuantity || data.quantity : data.quantity);
     if (!key || quantity <= 0) throw new Error('종목과 0보다 큰 거래수량을 입력해주세요.');
     const balance = balances.get(key) || 0;
     if (type === 'sell' && quantity > balance + 0.0000001) {
+      // Older versions allowed a stand-alone sale. Keep the same zero floor
+      // as the holdings view, only for history strictly before a new buy.
+      if (beforeNewBuy) {
+        warning ||= `${record.occurred_on} 매도에 해당하는 매수 기록이 부족해요. 이번 매수는 현재 보유 내역에 반영돼요.`;
+        balances.set(key, 0);
+        continue;
+      }
       throw new Error(`${record.occurred_on} ${data.assetName || data.symbol || '종목'}: 당시 보유수량은 ${balance}주입니다. 매수·매도 날짜와 수량을 확인해주세요.`);
     }
-    balances.set(key, balance + (type === 'sell' ? -quantity : quantity));
+    balances.set(key, type === 'sell' ? Math.max(0, balance - quantity) : balance + quantity);
   }
+  return warning;
+}
+
+export function validateInvestmentLedger(records = [], assetKeys = null) {
+  checkTradeBalances(orderedTrades(records, assetKeys ? new Set(assetKeys) : null));
+}
+
+// Preview and save use the same chronological check. Editing a trade can
+// affect both its original symbol and the newly selected one.
+export function planInvestmentChange(records, data, editing = null, draftId = null) {
+  const key = getInvestmentAssetKey(data);
+  if (!key) throw new Error('종목명이나 종목코드 중 하나는 입력해주세요.');
+  const affected = new Set([key]);
+  if (editing) affected.add(getInvestmentAssetKey(editing.data));
+  const candidate = {
+    id: editing?.id || draftId, category_id: 'investment', data,
+    occurred_on: deriveRecordColumns('investment', data).occurred_on,
+    created_at: editing?.created_at || new Date().toISOString(),
+  };
+  const others = records.filter(row => !candidate.id || row.id !== candidate.id);
+  const trades = orderedTrades([...others, candidate], affected);
+  const isNewBuy = !editing && getInvestmentRecordType(data) === 'buy';
+  const warning = checkTradeBalances(trades, isNewBuy ? candidate : null);
+  return { trades, warning };
 }
 
 export function buildInvestmentLedger(records = []) {
-  const investmentRecords = records
-    .filter((record) => record.category_id === 'investment')
-    .sort((a, b) => `${a.occurred_on || ''}${a.created_at || ''}${a.id || ''}`.localeCompare(`${b.occurred_on || ''}${b.created_at || ''}${b.id || ''}`));
+  const investmentRecords = orderedTrades(records);
   const positionsByKey = new Map();
   const watchRecords = [];
   const transactions = [];
@@ -586,20 +633,16 @@ export function buildInvestmentLedger(records = []) {
 export function previewInvestmentBuy(records, data, editing = null) {
   const key = getInvestmentAssetKey(data);
   if (!key || getInvestmentRecordType(data) !== 'buy') return null;
-  const trades = records.filter(row => row.category_id === 'investment' && getInvestmentAssetKey(row.data) === key);
+  const trades = records.filter(row => row.category_id === 'investment' && getInvestmentAssetKey(row.data || {}) === key);
   const before = buildInvestmentLedger(trades).positions[0];
   if (toNumber(data.quantity) <= 0 || toNumber(data.avgBuyPrice) <= 0) return { before };
-  const candidate = {
-    id: editing?.id || 'preview', category_id: 'investment', data,
-    occurred_on: data.date, created_at: editing?.created_at || new Date().toISOString(),
-  };
-  const next = [...trades.filter(row => !editing || row.id !== editing.id), candidate];
   try {
-    validateInvestmentLedger(next);
+    const { trades: next, warning } = planInvestmentChange(records, data, editing);
+    const after = buildInvestmentLedger(next).positions.find(position => position.key === key);
+    return { before, after, warning };
   } catch (error) {
     return { before, error: error.message };
   }
-  return { before, after: buildInvestmentLedger(next).positions[0] };
 }
 
 export function calcInvestment(data = {}) {

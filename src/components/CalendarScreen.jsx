@@ -1,7 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Plus, Repeat2, Trash2, X } from 'lucide-react';
+import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Image, Plus, Repeat2, Trash2, UsersRound, X } from 'lucide-react';
 import { buildCalendarMonth } from '../utils/calendar';
-import { isoDay, monthLength, monthlyDate } from '../utils/calendarDates';
+import { isoDay, monthLength, monthlyDate, recordDateRange } from '../utils/calendarDates';
+import { isOwnedPhotoPath, useRecordPhoto } from '../hooks/useRecordPhoto';
+import { photoPaths } from '../services/recordStorage';
 import { cleanEvent, eventsInMonth } from '../utils/personalEvents';
 import { formatMoney } from '../utils/recordUtils';
 import RecordCard from './RecordCard';
@@ -90,21 +92,48 @@ function EventDialog({ event, date, onSave, onClose }) {
   </dialog>;
 }
 
-function MonthGrid({ month, date, today, days, plans, onSelect, ready }) {
+// Only use uploads. A poster from a film search is not a personal photo.
+function dayPhoto(records, date) {
+  let ongoing;
+  for (const record of records) {
+    const path = photoPaths(record).find(path => isOwnedPhotoPath(record.user_id, path));
+    if (!path) continue;
+    const photo = { path, revision: record.updated_at };
+    if (recordDateRange(record)?.start === date) return photo;
+    ongoing ??= photo;
+  }
+  return ongoing;
+}
+
+function CalendarPhoto({ photo }) {
+  const { ref, url } = useRecordPhoto(photo.path, photo.revision);
+  const [failed, setFailed] = useState(null);
+  return <span ref={ref} className="calendar-photo" aria-hidden="true">
+    {url && failed !== url && <img src={url} alt="" loading="lazy" decoding="async" fetchPriority="low"
+      onError={() => setFailed(url)} />}
+  </span>;
+}
+
+function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready }) {
   const offset = weekday(isoDay(month, 1));
   const cells = Array.from({ length: monthLength(month) }, (_, i) => {
     const key = isoDay(month, i + 1);
-    const entries = days[key]?.records.length || 0;
+    const records = days[key]?.records || [];
+    const entries = records.length;
+    const meeting = records.some(record => record.category_id === 'meeting');
+    const photo = photos?.[key];
     const count = (plans[key]?.length || 0) + (days[key]?.reminders.length || 0);
     const label = shortDay(key) + ' ' + WEEK[(offset + i) % 7] + '요일';
     return <button type="button" key={key} data-day={key} aria-pressed={key === date} aria-current={key === today ? 'date' : undefined}
-      aria-label={ready ? label + ', 기록 ' + entries + '건, 일정 ' + count + '건' : label}
+      aria-label={ready ? label + ', 기록 ' + entries + '건, 일정 ' + count + '건' + (meeting ? ', 모임 있음' : '') + (photo ? ', 사진 있음' : '') : label}
       onClick={() => onSelect(key)}>
       <span>{i + 1}</span>
       <span className="calendar-markers" aria-hidden="true">
-        {Array.from({ length: Math.min(entries, 3) }, (_, n) => <i key={n} />)}
+        {entries > 3 ? <b>{entries > 99 ? '99+' : entries}</b> : Array.from({ length: entries }, (_, n) => <i key={n} />)}
+        {meeting && <UsersRound className="calendar-meeting" size={13} strokeWidth={2.6} />}
         {count > 0 && <i className="calendar-mint" />}
       </span>
+      {photo && <CalendarPhoto key={photo.path} photo={photo} />}
     </button>;
   });
   return <section className="calendar-month" aria-label="월간 달력" aria-busy={!ready}>
@@ -114,7 +143,8 @@ function MonthGrid({ month, date, today, days, plans, onSelect, ready }) {
       {cells}
     </div>
     <footer>
-      <span><i />생활 기록</span><span><i className="calendar-mint" />일정·알림</span>
+      <span><i />생활 기록</span><span><UsersRound className="calendar-meeting" size={15} aria-hidden="true" />모임</span>
+      <span><i className="calendar-mint" />일정·알림</span>
     </footer>
   </section>;
 }
@@ -126,6 +156,15 @@ export default function CalendarScreen({ date, today, onSelect, records, events,
   const monthNo = Number(month.slice(5));
   const dayNo = Number(date.slice(-2));
   const { days, undated } = useMemo(() => buildCalendarMonth(records, settings, month, today), [records, settings, month, today]);
+  const [showPhotos, setShowPhotos] = useState(true);
+  const photos = useMemo(() => {
+    const result = {};
+    for (const [key, day] of Object.entries(days)) {
+      const photo = dayPhoto(day.records, key);
+      if (photo) result[key] = photo;
+    }
+    return result;
+  }, [days]);
   const plans = useMemo(() => eventsInMonth(events, month), [events, month]);
   const { records: rows, reminders, expense, income } = days[date] || emptyDay;
   const scheduled = plans[date] || [];
@@ -149,19 +188,22 @@ export default function CalendarScreen({ date, today, onSelect, records, events,
       <button type="button" aria-label="이전 달" disabled={month === '0001-01'} onClick={() => move(-1)}><ChevronLeft size={22} /></button>
       <h1><button type="button" aria-expanded={showJump} onClick={() => setShowJump(!showJump)}>{year}년 {monthNo}월</button></h1>
       <button type="button" aria-label="다음 달" disabled={month === '9999-12'} onClick={() => move(1)}><ChevronRight size={22} /></button>
+      {Object.keys(photos).length > 0 && <button type="button" className="calendar-photo-toggle"
+        aria-label="달력에 사진 표시" aria-pressed={showPhotos} onClick={() => setShowPhotos(value => !value)}>
+        <Image size={20} aria-hidden="true" />
+      </button>}
       <button type="button" onClick={() => { onSelect(null); setShowJump(false); }}>오늘</button>
     </header>
     {showJump && <label className="calendar-jump">이동할 연월
       <input type="month" value={month} min="0001-01" max="9999-12" onChange={e => changeMonth(e.target.value)} />
     </label>}
-    <MonthGrid {...{ month, date, today, days, plans, onSelect, ready }} />
+    <MonthGrid {...{ month, date, today, days, plans, onSelect, ready }} photos={showPhotos ? photos : null} />
     <section className="calendar-agenda" aria-labelledby="calendar-day">
       <header aria-live="polite">
-        <h2 id="calendar-day">{dayNo}일 {WEEK[weekday(date)]}요일</h2>
-        {ready && <div>
+        <h2 id="calendar-day">{dayNo}일 {WEEK[weekday(date)]}요일{ready && rows.length > 0 && <small>기록 {rows.length}건</small>}</h2>
+        {ready && (expense !== 0 || income !== 0) && <div>
           {expense !== 0 && <span>지출 <strong>{formatMoney(expense)}</strong></span>}
           {income !== 0 && <span>수입 <strong className="income-text">{formatMoney(income)}</strong></span>}
-          {!expense && !income && <span>기록 {rows.length}건</span>}
         </div>}
       </header>
       {!ready && <p className="empty-text" role="status">전체 기록과 설정을 확인하고 있어요.</p>}

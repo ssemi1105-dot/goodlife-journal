@@ -55,6 +55,24 @@ test('upcoming schedule counts an ongoing event once and includes alerts across 
   ]);
 });
 
+test('meetings follow the date on their card and appear once in the 30-day schedule, even on busy days', () => {
+  const old = entry('meeting', '2026-11-20', { date: today, meetingName: '동창 모임' }, 10000);
+  const last = { ...entry('meeting', '2027-01-15'), title: '연초 모임' };
+  const rows = [
+    entry('workMeal', today), entry('shopping', today), entry('video', today), old, last,
+    entry('meeting', '2026-12-16'), entry('meeting', '2027-01-16'),
+    entry('__trash', today, { meetingName: '삭제한 모임' }),
+  ];
+  const day = month(rows, { hidden_categories: ['meeting'] }).days[today];
+  assert.equal(day.records.length, 4);
+  assert.equal(day.records.at(-1), old);
+  assert.equal(day.expense, 10000);
+  assert.deepEqual(month(rows, {}, '2026-11').days, {});
+  assert.deepEqual(upcomingItems(rows, [], {}, today).map(item => [item.date, item.title, item.meeting]), [
+    [today, '동창 모임', true], ['2027-01-15', '연초 모임', true],
+  ]);
+});
+
 test('a corrected, trashed or restored record moves immediately on the next projection', () => {
   const record = entry('shopping', today, {}, 1000);
   const edited = { ...record, occurred_on: '2026-12-18', amount: 1500 };

@@ -6,6 +6,8 @@ import AdminUserList from './AdminUserList';
 import DataExportPanel from './DataExportPanel';
 import RecoveryPanel from './RecoveryPanel';
 import AuthDiagnosticsActions from './AuthDiagnosticsActions';
+import GoogleCalendarConnection from './GoogleCalendarConnection';
+import { calendarResult } from '../services/googleCalendar';
 import ShareSettingsPanel from './ShareSettingsPanel';
 import CompactToggle from './ui/CompactToggle';
 import { ArrowLeft, Bell, ChevronDown, ChevronRight, Database, LayoutGrid, ShieldCheck, UserRound, Users } from 'lucide-react';
@@ -60,6 +62,8 @@ export default function SettingsScreen({
   settings,
   records = [],
   events = [],
+  calendarLinkResult,
+  onDismissCalendarResult,
   recordsReady = true,
   isOwner = false,
   settingsLoading = false,
@@ -80,6 +84,7 @@ export default function SettingsScreen({
   const [profileError, setProfileError] = useState('');
   const [weatherBackfill, setWeatherBackfill] = useState({ running: false, message: '' });
   const [openSections, setOpenSections] = useState(() => loadSectionState(userId));
+  const linkResult = useMemo(() => calendarResult(calendarLinkResult), [calendarLinkResult]);
   const sharing = useSharing(userId);
 
   const settingsBlocked = settingsLoading || Boolean(settingsError);
@@ -87,6 +92,10 @@ export default function SettingsScreen({
   useEffect(() => {
     setOpenSections(loadSectionState(userId));
   }, [userId]);
+
+  useEffect(() => {
+    if (linkResult) setOpenSections(previous => ({ ...previous, integrations: true }));
+  }, [linkResult]);
 
   const countByCategory = useMemo(() => {
     const counts = Object.create(null);
@@ -357,11 +366,12 @@ export default function SettingsScreen({
         sectionId="integrations"
         eyebrow="Integrations"
         title="알림/연동"
-        summary="알림 · 날씨 · API"
+        summary="구글 캘린더"
         open={Boolean(openSections.integrations)}
         onToggle={toggleSettingsSection}
         className="integration-panel"
       >
+        <GoogleCalendarConnection key={userId} userId={userId} result={linkResult} onDismissResult={onDismissCalendarResult} />
         <fieldset className="reminder-settings" disabled={settingsBlocked}>
         <p className="muted">지정한 날짜가 없는 달에는 그달 마지막 날에 알려드려요.</p>
         <div className="settings-row reminder-setting-row">

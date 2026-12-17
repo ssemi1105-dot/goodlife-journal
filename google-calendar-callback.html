@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Google 캘린더 연결 · Goodlife</title>
+    <style>
+      body { display:grid; place-items:center; min-height:90vh; padding:0 20px; background:#f2f4f6; font:16px/1.6 system-ui,sans-serif; color:#191f28 }
+      main { width:min(100%,380px); padding:28px; box-sizing:border-box; background:white; border-radius:24px; word-break:keep-all }
+      h1 { font-size:22px; margin:0; letter-spacing:-.04em }
+      p { color:#4e5968; margin:12px 0 0 }
+      a { display:block; background:#2878ed; text-align:center; padding:12px; color:white; border-radius:14px; text-decoration:none; margin-top:20px }
+      a[hidden] { display:none }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Google 캘린더</h1>
+      <p id="calendar-status" role="status">계정 연결을 확인하고 있어요.</p>
+      <a href="/" hidden>Goodlife로 돌아가기</a>
+    </main>
+    <script type="module" src="/src/googleCalendarCallback.js"></script>
+  </body>
+</html>

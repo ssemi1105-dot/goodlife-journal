@@ -50,6 +50,41 @@ test('category navigation retains every definition, hidden access, saved favorit
   assert.deepEqual(categoryNavigation.getCategoryNavigation().frequent, []);
 });
 
+test('a meeting uses its entered date for the calendar, details, search and save even across months', async () => {
+  const { buildCalendarMonth } = await server.ssrLoadModule('/src/utils/calendar.js');
+  const row = { id: 'm', category_id: 'meeting', occurred_on: '2026-11-29', title: '친구들과 저녁', amount: 12000,
+    data: { date: '2026-12-18', startDate: '2026-11-29', endDate: '2026-12-22', amount: 12000 } };
+  const original = structuredClone(row);
+  const december = buildCalendarMonth([row], {}, '2026-12').days;
+  assert.deepEqual(Object.keys(december), ['2026-12-18']);
+  assert.deepEqual(december[row.data.date].records, [row]);
+  assert.equal(december[row.data.date].expense, 12000);
+  assert.deepEqual(buildCalendarMonth([row], {}, '2026-11').days, {});
+  assert.deepEqual(utils.filterRecords([row], { dateFrom: row.data.date, dateTo: row.data.date }), [row]);
+  assert.equal(presentation.getRecordPeriod(row), '2026.12.18');
+  assert.match(renderToStaticMarkup(createElement(RecordCard, { record: row, homePreview: true, day: row.data.date })), /친구들과 저녁/);
+  assert.equal(utils.deriveRecordColumns('meeting', row.data).occurred_on, row.data.date);
+  assert.equal(utils.recordDate({ ...row, category_id: 'workout' }), row.occurred_on);
+  assert.deepEqual(row, original);
+});
+
+test('meetings fall back to the stored day and title only when the entered fields are unusable', async () => {
+  const row = { id: 'm', user_id: 'u', updated_at: 'old', category_id: 'meeting', occurred_on: '2026-02-27', title: '동창회',
+    data: { date: '2026-02-29', meetingName: ' ' } };
+  assert.equal(utils.recordDate(row), row.occurred_on);
+  assert.equal(presentation.getRecordPeriod(row), '2026.02.27');
+  assert.equal(presentation.presentRecord(row).title, row.title);
+  const saved = await storage.persistRecord(fakeClient([row]), {
+    categoryId: 'meeting', existingRecord: row, userId: row.user_id, recordId: row.id, formData: row.data,
+  });
+  assert.equal(saved.occurred_on, row.occurred_on);
+  assert.equal(saved.data.date, row.occurred_on);
+  assert.equal(saved.title, row.title);
+  const renamed = { ...row, data: { date: '2028-02-29', meetingName: '정기 모임' } };
+  assert.equal(utils.recordDate(renamed), '2028-02-29');
+  assert.equal(presentation.presentRecord(renamed).title, '정기 모임');
+});
+
 test('K-pass groups split charges/refunds by assigned month and sorts real transaction dates without mutation', () => {
   const records = [
     { id: 'charge', category_id: 'kpass', occurred_on: '2026-10-01', data: { yearMonth: '2026-10', date: '2026-10-02', chargeAmount: '50,000' } },
@@ -425,6 +460,41 @@ test('additional buys use remaining cost after a sale and replay backdated trans
   assert.equal(edited.after.avgBuyPrice, 160);
   assert.match(utils.previewInvestmentBuy([sell, buy], { ...data, date: buy.occurred_on }, buy).error, /보유수량/);
 });
+test('new purchases after unmatched historical sales use the visible position and leave history intact', () => {
+  const unmatched = { ...sell, id: 'old-sale', occurred_on: '2026-05-01', data: { ...sell.data, recordType: 'sold' } };
+  const holding = { ...buy, data: { ...buy.data, recordType: 'holding' } };
+  const rows = [holding, unmatched, sell];
+  const original = structuredClone(rows);
+  const extra = { ...buy.data, date: '2026-05-04', quantity: 3, avgBuyPrice: 160 };
+  const preview = utils.previewInvestmentBuy(rows, extra);
+  assert.equal(preview.error, undefined);
+  assert.match(preview.warning, /2026-05-01/);
+  assert.equal(preview.before.quantity, 6);
+  assert.equal(preview.after.quantity, 9);
+  assert.equal(preview.after.avgBuyPrice, 120);
+  const plan = utils.planInvestmentChange(rows, extra, null, 'new-buy');
+  assert.equal(plan.warning, preview.warning);
+  assert.equal(utils.buildInvestmentLedger(plan.trades).positions[0].buyTotal, 1080);
+  assert.deepEqual(rows, original);
+  assert.throws(() => utils.validateInvestmentLedger(plan.trades), /2026-05-01/);
+  assert.throws(() => utils.planInvestmentChange(rows, { ...extra, quantity: 0 }), /거래수량/);
+  assert.throws(() => utils.planInvestmentChange(rows, { ...extra, date: '2026-04-30' }), /당시 보유수량/);
+  assert.throws(() => utils.planInvestmentChange(rows, extra, holding), /당시 보유수량/);
+  assert.throws(() => utils.planInvestmentChange(rows, { ...sell.data, sellDate: '2026-05-04', soldQuantity: 10 }), /보유수량/);
+});
+
+test('a buy after a same-day sale can proceed, unrelated empty symbols never block the new trade', () => {
+  const oldSale = { ...sell, created_at: '2026-05-03T00:00:00Z' };
+  const unknown = { ...buy, data: { recordType: 'holding', quantity: 0 } };
+  const extra = { ...buy.data, date: oldSale.occurred_on, quantity: 2.5, avgBuyPrice: 125 };
+  const { trades, warning } = utils.planInvestmentChange([oldSale, unknown], extra);
+  assert.match(warning, /2026-05-03/);
+  assert.equal(utils.buildInvestmentLedger(trades).positions[0].quantity, 2.5);
+  assert.equal(utils.planInvestmentChange([unknown], extra).warning, '');
+  assert.throws(() => utils.planInvestmentChange([unknown], { ...extra, symbol: '' }), /종목/);
+  assert.throws(() => utils.planInvestmentChange([buy, sell], { ...extra, symbol: 'NEW' }, buy), /보유수량/);
+});
+
 test('a new holding resets closed positions, excludes watch entries, and separates markets', () => {
   const old = { ...buy, data: { ...buy.data, currentPrice: 91 } };
   const close = { ...sell, data: { ...sell.data, soldQuantity: 10 } };

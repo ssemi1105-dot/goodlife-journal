@@ -4,7 +4,7 @@ import FieldInput from './FieldInput';
 import CategoryIcon from './ui/CategoryIcon';
 import { X } from 'lucide-react';
 import TcxImportPanel from './TcxImportPanel';
-import { calcInvestment, calcKpass, calcSoldInvestment, deliveryPayment, deliverySubtotal, diningPayment, formatInvestmentValue, formatMoney, previewInvestmentBuy, getInvestmentRecordType, getKpassMonth, getKpassRecordDate, getSalaryNet, isMovieRecord, recordDate, toNumber, todayIso } from '../utils/recordUtils';
+import { calcInvestment, calcKpass, calcSoldInvestment, deliveryPayment, deliverySubtotal, diningPayment, formatInvestmentValue, formatMoney, previewInvestmentBuy, getInvestmentRecordType, getKpassMonth, getKpassRecordDate, getMeetingName, getSalaryNet, isMovieRecord, recordDate, toNumber, todayIso } from '../utils/recordUtils';
 import { travelCosts } from '../utils/travelCosts';
 import TravelTotalField from './ui/TravelTotalField';
 import { useRecordDraft } from '../hooks/useRecordDraft';
@@ -58,6 +58,7 @@ function buildInitialForm(category, record, initialData = null) {
       };
     }
   });
+  if (category.id === 'meeting' && record) initial.meetingName = getMeetingName(record);
   if (category.id === 'hospital') {
     initial.hospitalName = data.hospitalName || data.hospital || '';
     initial.medicalCost = data.medicalCost || data.amount || '';
@@ -193,7 +194,7 @@ function BuyPreview({ records, form, record }) {
   if (!preview) return null;
   const price = value => formatInvestmentValue(value, form.market, true);
   const quantity = value => value.toLocaleString('ko-KR', { maximumFractionDigits: 6 }) + '주';
-  const { before, after, error } = preview;
+  const { before, after, error, warning } = preview;
   return (
     <aside className="investment-buy-preview" aria-live="polite">
       {before && <small>현재 {quantity(before.quantity)} · 평단가 {price(before.avgBuyPrice)}</small>}
@@ -202,6 +203,7 @@ function BuyPreview({ records, form, record }) {
         <div><span>예상 보유수량</span><strong>{quantity(after.quantity)}</strong></div>
         <div><span>이번 매수금액</span><strong>{formatInvestmentValue(toNumber(form.quantity) * toNumber(form.avgBuyPrice), form.market)}</strong></div>
       </> : <small>{toNumber(form.quantity) > 0 && toNumber(form.avgBuyPrice) > 0 ? '거래 반영 후 남은 수량이 없습니다.' : '이번에 매수한 단가와 수량만 입력하세요.'}</small>}
+      {warning && <small className="investment-history-note">{warning}</small>}
     </aside>
   );
 }

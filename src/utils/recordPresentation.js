@@ -1,6 +1,6 @@
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { workoutDuration, workoutPace } from './workoutSummary';
-import { calcInvestment, calcKpass, calcSoldInvestment, diningPayment, formatInvestmentValue, formatMoney, formatPeriod, getInvestmentRecordType, getKpassRecordDate, getRecordTitle, getSalaryNet, isMovieRecord, recordDate, toNumber } from './recordUtils';
+import { calcInvestment, calcKpass, calcSoldInvestment, diningPayment, formatInvestmentValue, formatMoney, formatPeriod, getInvestmentRecordType, getKpassRecordDate, getMeetingName, getRecordTitle, getSalaryNet, isMovieRecord, recordDate, toNumber } from './recordUtils';
 
 export const hasValue = (value) => value !== undefined && value !== null && value !== '';
 export const displayText = (value) => Array.isArray(value) ? value.map(displayText).filter(Boolean).join(', ') : value && typeof value === 'object' ? String(value.name || value.title || '') : hasValue(value) ? String(value) : '';
@@ -21,6 +21,7 @@ const weightText = (value) => !hasValue(value) ? '' : /^\d+(?:\.\d+)?$/.test(Str
 export function getDisplayData(record) {
   const data = record.data || {};
   const next = { ...data };
+  if (record.category_id === 'meeting') next.meetingName = getMeetingName(record);
   if (record.category_id === 'video') {
     next.title = data.title || data.tmdbTitle;
     next.detailGenres = data.detailGenres?.length ? data.detailGenres : data.title?.genres || [];
@@ -47,7 +48,7 @@ export function getDisplayData(record) {
 }
 
 export function getRecordPeriod(record) {
-  if (record.category_id === 'video' && isMovieRecord(record.data)) return formatPeriod({ date: recordDate(record) });
+  if (record.category_id === 'meeting' || (record.category_id === 'video' && isMovieRecord(record.data))) return formatPeriod({ date: recordDate(record) });
   if (record.category_id === 'kpass') return getKpassRecordDate(record) || '일자 미기록';
   return formatPeriod(record.data || {}) || record.occurred_on || '';
 }

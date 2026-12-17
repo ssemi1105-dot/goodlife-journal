@@ -1,6 +1,6 @@
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
 import { cleanWorkoutData } from '../utils/workoutSummary';
-import { calcLineItemAmount, deliveryPayment, deriveRecordColumns, diningPayment, getInvestmentAssetKey, getSalaryNet, isMovieRecord, newestRecordsFirst, normalizeLineItem, todayIso, toNumber, validateInvestmentLedger } from '../utils/recordUtils';
+import { calcLineItemAmount, deliveryPayment, deriveRecordColumns, diningPayment, getInvestmentAssetKey, getMeetingName, getSalaryNet, isMovieRecord, newestRecordsFirst, normalizeLineItem, recordDate, todayIso, toNumber, validateInvestmentLedger } from '../utils/recordUtils';
 import { travelPayment } from '../utils/travelCosts';
 import { EVENT_CATEGORY, cleanEvent, isPersonalEvent } from '../utils/personalEvents';
 
@@ -149,6 +149,12 @@ export async function persistRecord(client, { userId, recordId, categoryId, form
   const uploadedPaths = [];
   const oldPaths = photoPaths(existingRecord);
   const data = cleanRecordData(categoryId, formData);
+  if (categoryId === 'meeting') {
+    const meeting = { category_id: categoryId, data, occurred_on: existingRecord?.occurred_on, title: existingRecord?.title };
+    data.date = recordDate(meeting);
+    if (!data.date) throw new Error('모임 날짜를 확인해주세요.');
+    data.meetingName = getMeetingName(meeting);
+  }
   async function upload(file) {
     if (!uploadIds.has(file)) uploadIds.set(file, crypto.randomUUID());
     const path = `${userId}/${recordId}/${uploadIds.get(file)}-${file.name.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;

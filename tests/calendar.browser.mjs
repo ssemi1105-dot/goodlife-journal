@@ -6,6 +6,28 @@ import { APP_VERSION } from '../src/lib/appVersion.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
+// Distinct local thumbnails make cover selection observable without uploading a file.
+const image = (art, height = 90) => 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" width="120" height="' + height + '">' + art + '</svg>');
+const photos = {
+  'A/coast.jpg': image(`
+    <path fill="#8bdcff" d="M0 0h120v90H0z"/><circle fill="#fff6ab" cx="83" cy="23" r="13"/>
+    <path fill="#579ab3" d="M0 57 47 13 92 60Z"/><path fill="#23665a" d="M0 19 66 64H0Z"/>
+    <path fill="#1095c2" d="M0 55h120v35H0z"/><path fill="#5ee1d8" d="M0 64Q50 85 120 62V90H0Z"/>
+    <path fill="#fce0af" d="M0 69Q39 71 78 90H0Z"/><path stroke="#fff" stroke-width="3" d="M67 63h19m-9 13h23"/>`),
+  'A/cafe/lunch.jpg': image(`
+    <path fill="#de9753" d="M0 0h120v90H0z"/><circle fill="#fff7dd" cx="56" cy="45" r="42"/>
+    <circle fill="#c33d2d" cx="56" cy="45" r="32"/><circle fill="#f4b433" cx="56" cy="45" r="26"/>
+    <path fill="#388539" d="M21 27Q51 20 45 50 23 50 21 27M62 78Q55 53 86 55 85 77 62 78"/>
+    <circle fill="white" cx="60" cy="40" r="20"/><circle fill="#ff9a00" cx="60" cy="40" r="11"/>`),
+  'A/club/friends.jpg': image(`
+    <path fill="#34315e" d="M0 0h120v90H0z"/><path stroke="#fbe3ab" stroke-width="2" fill="none" d="M0 3Q50 30 120 3"/>
+    <g fill="#ffe697"><circle cx="18" cy="13" r="5"/><circle cx="49" cy="19" r="5"/><circle cx="84" cy="17" r="5"/><circle cx="111" cy="9" r="5"/></g>
+    <g stroke="#fff1d3" stroke-width="4" fill="#ffac4a">
+      <path d="M14 42 54 28 73 80 33 94Z"/><path d="M65 28 105 42 87 94 47 80Z"/>
+    </g><path stroke="white" stroke-width="12" d="M14 40 54 26M65 26 105 40"/>`),
+  'B/winter.jpg': image('<path fill="#4787c4" d="M0 0h120v90H0z"/><path fill="#fff" d="M0 90 60 8 120 90Z"/>', 180),
+};
 const server = await createServer({
   envFile: false, logLevel: 'silent', server: { host: '127.0.0.1', port: 5228, strictPort: false, hmr: false },
   plugins: [{
@@ -31,12 +53,21 @@ const server = await createServer({
           db.rows.set(id, { id, category_id, user_id, occurred_on: date, title, amount, created_at: timestamp,
             updated_at: timestamp, data: {date, title, ...extra} });
         }
-        seed('a', 'workMeal', '2026-12-17', '구내식당', 9200, { restaurant:'구내식당',
+        seed('meal', 'workMeal', '2026-12-17', '구내식당', 9200, { restaurant:'구내식당',
           companyMealPaymentType:'법인카드', menuItems:[{name:'제육볶음 정식', amount:9200}] });
         seed('b', 'video', '2026-12-17', '겨울의 레시피', 0, { mediaType:'드라마', episodeEnd:6 });
         seed('c', 'shopping', '2026-12-17', '마트 장보기', 23400, { store:'마트 장보기', productItems:[{name:'식료품', amount:23400}] });
         seed('d', 'domesticTravel', '2026-12-05', '강릉 여행', 312000,
-          { region:'강릉', startDate:'2026-12-05', endDate:'2026-12-06' });
+          { region:'강릉', startDate:'2026-12-05', endDate:'2026-12-07', photoPath:'A/coast.jpg' });
+        seed('cafe', 'dining', '2026-12-06', '바닷가 식당', 16000,
+          { restaurant:'바닷가 식당', photos:[{path:'A/cafe/lunch.jpg'}] });
+        seed('year-end', 'meeting', '2026-12-17', '독서회 송년회', 0,
+          { meetingName:'독서회 송년회', place:'성수동', photos:[{path:'A/club/friends.jpg'}, {path:'A/club/second.jpg'}] });
+        // The editable date wins over a stale occurred_on index.
+        seed('next', 'meeting', '2026-12-14', '동창 모임', 0, { date:'2026-12-23', meetingName:'동창 모임' });
+        seed('bad', 'idea', '2026-12-09', '다시 볼 전시', 0, { photoPath:'B/winter.jpg' });
+        seed('winter', 'idea', '2026-12-17', '겨울 산행', 0,
+          { photoPath:'A/club/friends.jpg', photos:[{path:'B/winter.jpg'}] }, 'B');
         seed('e', 'subscription', '2026-11-21', '영화', 13500, { monthlyCost:13500, billingDay:'21', active:true, service:'영화' });
         seed('f', '__calendar_event', '2026-12-17', '필라테스 수업', 0,
           { endDate:'2026-12-17', startTime:'20:00', endTime:'21:00', memo:'' });
@@ -44,8 +75,16 @@ const server = await createServer({
         for (const day of [1,2,3,5,7,8,9,10,11,12,14,15,16]) {
           seed('run'+day, 'workout', '2026-12-'+String(day).padStart(2,'0'), '퇴근 후 러닝', 0, {distanceKm:4});
         }
+        const covers = ${JSON.stringify(photos)};
+        window.signed = [];
         export const supabase = {
           auth: { getSession: async () => ({data:{session:null}}) },
+          storage: { from: () => ({
+            async createSignedUrls(paths) {
+              window.signed.push(...paths);
+              return { data: paths.map(path => ({ path, signedUrl:covers[path] })) };
+            }
+          }) },
           from(table) {
             if (table !== 'app_settings') return db.from(table);
             let user;
@@ -87,6 +126,14 @@ try {
   const cal = page.locator('.calendar-screen');
   const agenda = cal.locator('.calendar-agenda');
   const day = d => cal.locator('[data-day="2026-12-' + String(d).padStart(2,'0') + '"]');
+  const cover = async (d, path) => {
+    const photo = day(d).locator('.calendar-photo img');
+    await photo.waitFor();
+    assert.equal(await photo.getAttribute('src'), photos[path], 'wrong cover for day ' + d);
+    await photo.evaluate(img => img.decode());
+    const size = await photo.boundingBox();
+    assert.ok(size.width <= 34 && size.height <= 26, 'a portrait or landscape photo stays inside its day cell');
+  };
   const dialog = page.locator('.calendar-dialog');
   const closeDialog = () => dialog.waitFor({ state:'detached' });
   const overflow = root => root.evaluate(el => [el, ...el.querySelectorAll('button, input, .calendar-grid, .journal-recent-row')]
@@ -102,14 +149,38 @@ try {
   await button('다가오는 일정').tap();
   const upcoming = page.locator('.upcoming-dialog');
   await upcoming.getByText('필라테스 수업').waitFor();
+  await upcoming.getByText('독서회 송년회').waitFor();
+  const nextMeeting = upcoming.locator('.upcoming-item').filter({ hasText:'동창 모임' });
+  assert.match(await nextMeeting.innerText(), /12\.23/);
+  assert.equal(await nextMeeting.locator('.calendar-meeting').count(), 1);
   assert.doesNotMatch(await upcoming.innerText(), /다른 계정/);
   await shot('upcoming');
   await upcoming.getByText('영화 결제').tap();
   assert.equal(await day(21).getAttribute('aria-pressed'), 'true');
   await nav('홈');
+  await button('다가오는 일정').tap();
+  await nextMeeting.tap();
+  await agenda.getByText('동창 모임', { exact:true }).waitFor();
+  assert.equal(await day(23).getAttribute('aria-pressed'), 'true');
+  assert.equal(await day(14).locator('.calendar-meeting').count(), 0);
+  await nav('홈');
   await button('오늘의 캘린더 열기').tap();
   await agenda.getByText('필라테스 수업').waitFor();
-  assert.equal(await agenda.locator('.record-card').count(), 3);
+  assert.equal(await agenda.locator('.record-card').count(), 4);
+  assert.equal(await agenda.getByText('독서회 송년회', { exact:true }).count(), 1);
+  assert.match(await day(17).getAttribute('aria-label'), /기록 4건, 일정 1건.*모임.*사진/);
+  assert.equal(await day(17).locator('.calendar-markers b').innerText(), '4');
+  await day(17).locator('.calendar-meeting').waitFor();
+  await day(23).locator('.calendar-meeting').waitFor();
+  await cover(5, 'A/coast.jpg');
+  await cover(6, 'A/cafe/lunch.jpg');
+  await cover(7, 'A/coast.jpg');
+  await cover(17, 'A/club/friends.jpg');
+  assert.equal(await day(9).locator('img').count(), 0, 'foreign upload is hidden');
+  assert.doesNotMatch(await day(9).getAttribute('aria-label'), /사진/);
+  const expectedCovers = ['A/cafe/lunch.jpg', 'A/club/friends.jpg', 'A/coast.jpg'];
+  assert.deepEqual(await page.evaluate(() => window.signed.slice().sort()), expectedCovers,
+    'only the three private covers are signed, once per distinct path');
   assert.match(await agenda.innerText(), /6화/);
   assert.match(await agenda.locator('header').innerText(), /23,400원/);
   assert.doesNotMatch(await cal.innerText(), /다른 계정/);
@@ -118,6 +189,14 @@ try {
     assert.deepEqual(await overflow(cal), [], 'calendar overflow ' + width);
     await shot(String(width));
   }
+  const togglePhotos = button('달력에 사진 표시');
+  await togglePhotos.tap();
+  assert.equal(await togglePhotos.getAttribute('aria-pressed'), 'false');
+  assert.equal(await cal.locator('.calendar-grid img').count(), 0);
+  assert.equal(await day(17).locator('.calendar-meeting').count(), 1);
+  await togglePhotos.tap();
+  await cover(17, 'A/club/friends.jpg');
+  assert.deepEqual(await page.evaluate(() => window.signed.slice().sort()), expectedCovers);
   await page.setViewportSize({ width:320, height:700 });
   await day(6).tap();
   assert.match(await agenda.innerText(), /강릉/);
@@ -127,6 +206,7 @@ try {
   assert.doesNotMatch(await agenda.locator('header').innerText(), /지출/);
   await button('다음 달').tap();
   assert.match(await cal.locator('h1').innerText(), /2027년 1월/);
+  assert.equal(await cal.locator('.calendar-grid img').count(), 0);
   await button('오늘').tap();
   await day(18).tap();
   await button('일정 추가').tap();
@@ -179,6 +259,16 @@ try {
   await agenda.getByText('달력에서 메모').tap();
   await page.goBack();
   await agenda.getByText('달력에서 메모').waitFor();
+  await day(20).tap();
+  await button('기록 추가', agenda).tap();
+  await page.locator('.quick-add-sheet [data-category-id="meeting"]').tap();
+  assert.equal(await form.locator('input[type=date]').first().inputValue(), '2026-12-20');
+  await form.locator('.field').filter({hasText:/^모임명/}).locator('input').fill('달력에서 추가한 모임');
+  await button('저장', form).tap();
+  await form.waitFor({state:'detached'});
+  await agenda.getByText('달력에서 추가한 모임', { exact:true }).waitFor();
+  assert.equal(await day(20).getAttribute('aria-pressed'), 'true');
+  await day(20).locator('.calendar-meeting').waitFor();
   await day(13).tap();
   await nav('빠른 추가');
   await page.locator('.quick-add-sheet [data-category-id="workMeal"]').tap();
@@ -199,16 +289,24 @@ try {
   await home.getByText(/사용자B님의 기록/).waitFor();
   await nav('캘린더');
   await agenda.getByText('다른 계정의 일정').waitFor();
-  assert.doesNotMatch(await cal.innerText(), /필라테스|겨울의 레시피|계정 A/);
+  assert.doesNotMatch(await cal.innerText(), /필라테스|겨울의 레시피|독서회 송년회|계정 A/);
+  await cover(17, 'B/winter.jpg');
+  assert.equal(await cal.locator('.calendar-grid img').count(), 1);
+  assert.equal(await cal.locator('.calendar-grid .calendar-meeting').count(), 0);
   await day(18).tap();
   assert.doesNotMatch(await agenda.innerText(), /식사 약속/);
   await page.evaluate(() => window.switchAccount('A'));
   await home.getByText(/사용자A님의 기록/).waitFor();
   await nav('캘린더');
+  await cover(17, 'A/club/friends.jpg');
+  assert.equal(await page.evaluate(() => window.signed.filter(path => path === 'A/club/friends.jpg').length), 2,
+    'returning to A obtains a fresh session URL');
+  await day(20).tap();
+  await agenda.getByText('달력에서 추가한 모임', { exact:true }).waitFor();
   await day(18).tap();
   await agenda.getByText('식사 약속').waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS: private calendars, record projection, day selection, create, edit, delete, recovery, finance exclusion, account switch and responsive layouts.');
+  console.log('PASS: private calendars, meeting dates and reminders, account-scoped photos, events, recovery, finance and mobile layouts.');
 } catch (err) {
   await page?.screenshot({ path:'test-results/calendar-failure.png' });
   throw err;

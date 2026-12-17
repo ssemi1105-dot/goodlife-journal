@@ -25,15 +25,23 @@ const server = await createServer({
         export const SUPABASE_ANON_KEY = 'fixture', SUPABASE_AUTH_STORAGE_KEY = 'fixture';
         export const supabase = window.investmentDb = fakeDatabase();
         const large = location.search === '?large';
+        const legacy = location.search === '?legacy';
         const quantity = large ? 8200 : 10, avgBuyPrice = large ? 125900 : 10000, currentPrice = large ? 140100 : 11000;
         const assetName = '가상주식', symbol = '000660', market = 'KR';
         const date = '2026-01-03', timestamp = date + 'T00:00:00.000Z';
         supabase.rows.set('first', {
           id: 'first', user_id: 'fixture', category_id: 'investment', title: assetName,
           occurred_on: date, created_at: timestamp, updated_at: timestamp,
-          data: { date, recordType: 'buy', investmentType: '국내주식', assetName, symbol, market,
+          data: { date, recordType: legacy ? 'holding' : 'buy', investmentType: '국내주식', assetName, symbol, market,
             quantity, avgBuyPrice, currentPrice, buyAmount: avgBuyPrice * quantity, currentAmount: currentPrice * quantity },
         });
+        if (legacy) {
+          const day = '2025-12-30';
+          const common = { user_id: 'fixture', category_id: 'investment', occurred_on: day, created_at: day + 'T07:00:00Z', updated_at: timestamp };
+          supabase.rows.set('sold', { ...common, id: 'sold', title: assetName,
+            data: { date: day, sellDate: day, recordType: 'sold', symbol, market, assetName, soldQuantity: 3, sellPrice: 12000, avgBuyPrice: 10000 } });
+          supabase.rows.set('incomplete', { ...common, id: 'incomplete', title: '', data: { recordType: 'holding' } });
+        }
         window.testQuote = currentPrice;
         supabase.functions = { async invoke(name, { body }) {
           if (name === 'kis-proxy' && body.action === 'quote' && body.symbol === symbol && body.market === market) {
@@ -45,7 +53,7 @@ const server = await createServer({
   }],
 });
 
-async function checkInvestment(browser, width, large = false) {
+async function checkInvestment(browser, width, mode = '') {
   const context = await browser.newContext({
     viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
     serviceWorkers: 'block', timezoneId: 'Asia/Seoul',
@@ -85,13 +93,36 @@ async function checkInvestment(browser, width, large = false) {
     await page.screenshot({ path: `test-results/investment-${stage}-${width}.png` });
   }
   try {
-    await page.goto(base + (large ? '?large' : ''));
+    await page.goto(base + mode);
     await page.getByRole('button', { name: '전체 카테고리', exact: true }).tap();
     await page.locator('.category-browser [data-category-id="investment"]').tap();
     await position.waitFor();
     assert.match(await position.innerText(), /가상주식/);
     await verifyMood('기쁨');
-    if (large) {
+    if (mode === '?legacy') {
+      const readSales = () => page.evaluate(() => window.investmentDb.rows.get('sold'));
+      const oldSale = await readSales();
+      await position.getByRole('button', { name: /추가 매수/ }).tap();
+      await field(/매수단가/).fill('13000');
+      await field(/수량/).fill('5');
+      const preview = modal.locator('.investment-buy-preview');
+      await preview.scrollIntoViewIfNeeded();
+      assert.match(await compactText(preview), /예상평단가11,000원.*예상보유수량15주/);
+      assert.match(await preview.innerText(), /2025-12-30 매도/);
+      await capture('legacy-buy');
+      await modal.getByRole('button', { name: '저장', exact: true }).tap();
+      await modal.waitFor({ state: 'detached' });
+      assert.match(await compactText(position), /15주.*평단가11,000원/);
+      assert.deepEqual(await readSales(), oldSale);
+      assert.equal(await page.evaluate(() => window.investmentDb.rows.size), 4);
+      await capture('legacy-updated');
+      await position.getByRole('button', { name: '매도', exact: true }).tap();
+      await field(/매도수량/).fill('16');
+      await field(/매도가/).fill('12500');
+      await modal.getByRole('button', { name: '저장', exact: true }).tap();
+      await modal.getByText(/매도 가능한 수량은 15주/).waitFor();
+      assert.equal(await page.evaluate(() => window.investmentDb.rows.size), 4);
+    } else if (mode === '?large') {
       assert.match(await compactText(page.locator('.category-screen')), /1,148,820,000원/);
       await capture('large');
     } else {
@@ -163,9 +194,10 @@ try {
   browser = await chromium.launch({ headless: true, channel: 'msedge' });
   for (const width of [320, 390]) {
     await checkInvestment(browser, width);
-    await checkInvestment(browser, width, true);
+    await checkInvestment(browser, width, '?large');
+    await checkInvestment(browser, width, '?legacy');
   }
-  console.log('Investment passed at 320/390px with isolated quotes: additional buy, average cost, separate trades, large values.');
+  console.log('Investment passed at 320/390px with isolated quotes: additional buy, average cost, separate trades, legacy sale gaps, overselling, large values.');
 } finally {
   await browser?.close();
   await server.close();

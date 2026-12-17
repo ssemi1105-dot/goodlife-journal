@@ -1,5 +1,5 @@
 import { CATEGORY_MAP } from '../data/categoryDefinitions';
-import { formatMoney, getKpassMonth, getRecordFinanceValue, todayIso } from './recordUtils';
+import { formatMoney, getKpassMonth, getMeetingName, getRecordFinanceValue, todayIso } from './recordUtils';
 import { isoDay, monthLength, monthlyDate, recordDateRange, validDate } from './calendarDates';
 
 const promptTitles = { salary: '월급날', savings: '적금 납입일', subscription: '구독료 확인일' };
@@ -118,7 +118,12 @@ export function upcomingItems(records, events, settings, today) {
   for (const month of months) {
     const { days } = buildCalendarMonth(records, settings, month, today);
     for (const [date, day] of Object.entries(days)) {
-      if (date > last) continue;
+      if (date < today || date > last) continue;
+      for (const record of day.records) {
+        if (record.category_id !== 'meeting') continue;
+        const title = getMeetingName(record) || '모임';
+        rows.push({ id: record.id, date, title, description: '모임', order: '', meeting: true });
+      }
       for (const item of day.reminders) rows.push({ ...item, date, order: '', automatic: true });
     }
   }

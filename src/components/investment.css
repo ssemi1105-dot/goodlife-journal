@@ -77,6 +77,7 @@
 .investment-buy-preview { display: grid; gap: 8px; padding: 14px; margin-top: 8px; border-radius: 14px; color: var(--accent-strong); background: var(--accent-soft); }
 .investment-buy-preview strong { overflow-wrap: anywhere; text-align: right; }
 .investment-buy-preview small { color: #4c6484; line-height: 1.5; }
+.investment-buy-preview .investment-history-note { word-break: keep-all; }
 .trade-symbol { display: grid; gap: 4px; margin: 0 0 12px; }
 .trade-symbol small { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 355px) {
