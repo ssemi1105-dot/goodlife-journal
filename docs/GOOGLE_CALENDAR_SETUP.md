@@ -2,6 +2,8 @@
 
 **8단계에서 이미 연결했다면** Google Cloud 설정과 암호화 키를 그대로 유지한다. 현재 프로젝트에서 [9단계 SQL](../supabase/migrations/202612170002_google_calendar_sync.sql)을 적용하고 아래 3단계부터 진행한다. 기존 연결의 동기화는 기본적으로 꺼져 있다.
 
+**v0.3.15부터** 함수 배포 전에 [롤체 SQL](../supabase/migrations/202612170004_tft_history.sql)도 적용한다. Google 동기화는 동의한 사용자의 날짜별 요약을 `tft_calendar_days`에서 읽는다. 이 뷰를 읽을 수 없으면 삭제로 오인하지 않도록 동기화가 중단된다. Riot 키는 Google 동기화에 필요하지 않다. [롤체 설정 및 해제 안내](TFT_SETUP.md)
+
 두 사람이 각각 본인의 Goodlife 계정과 Google 계정을 사용한다. `calendar.app.created` 권한으로 Goodlife가 만든 본인 전용 보조 캘린더 하나만 관리한다. 기존 기본 캘린더, 친구의 기록과 다른 사용자의 캘린더는 조회하지 않는다.
 
 ## 1. Google Cloud에서 한 번 설정하기

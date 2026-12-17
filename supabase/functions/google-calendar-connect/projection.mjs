@@ -106,6 +106,12 @@ export function projectRecord(row) {
   const id = row?.category_id;
   if (typeof id !== 'string') return null;
   const data = row.data || {};
+  if (id === '__tft_day') {
+    const { games, top4, wins } = data;
+    if (!validDay(row.occurred_on) || ![games, top4, wins].every(Number.isSafeInteger)
+      || games < 1 || top4 > games || wins > top4 || wins < 0) return null;
+    return allDay(`롤체 · ${games}판 · 순방 ${top4}회 · 1위 ${wins}회`, row.occurred_on, row.occurred_on);
+  }
   if (id !== '__calendar_event') {
     if (!Object.hasOwn(categories, id)) return null;
     const dates = journalDates(row, data);

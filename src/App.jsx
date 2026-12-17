@@ -17,6 +17,7 @@ import { useAppSettings } from './hooks/useAppSettings';
 import { useAuth } from './hooks/useAuth';
 import { useRecords } from './hooks/useRecords';
 import { useCalendarSync } from './hooks/useCalendarSync';
+import { useTft } from './hooks/useTft';
 import { runTactileTransition } from './utils/tactileTransition';
 import { getInvestmentAssetKey, planInvestmentChange, recordDate, todayIso, validateInvestmentLedger } from './utils/recordUtils';
 import { MIKAN_URL } from './lib/externalLinks';
@@ -39,6 +40,7 @@ function ScreenUnavailable() {
 
 const CategoryView = lazyScreen(() => import('./components/CategoryView'));
 const CalendarScreen = lazyScreen(() => import('./components/CalendarScreen'));
+const TftScreen = lazyScreen(() => import('./components/TftScreen'));
 const UpcomingEvents = lazyScreen(() => import('./components/UpcomingEvents'));
 const SettingsScreen = lazyScreen(() => import('./components/SettingsScreen'));
 const RecordDetailModal = lazyScreen(() => import('./components/RecordDetailModal'));
@@ -117,8 +119,9 @@ function Journal({ auth }) {
   const { records, events = [], recovery, localRevision, ready: recordsReady = true, loading: recordsLoading, error: recordsError, saveRecord, deleteRecord, importWorkout, backfillMissingWeather, exportRecords, reloadRecords } = useRecords(auth.userId);
   const [view, setView] = useState('home');
   const [focusCalendar, setFocusCalendar] = useState(false);
+  const tft = useTft(auth.userId, view);
   const calendarSync = useCalendarSync({
-    userId: auth.userId, revision: localRevision, onChanged: reloadRecords, calendarOpen: view === 'calendar',
+    userId: auth.userId, revision: localRevision + ':' + tft.revision, onChanged: reloadRecords, calendarOpen: view === 'calendar',
   });
   const [calendarLinkResult, setCalendarLinkResult] = useState(null);
   const [today, setToday] = useState(todayIso);
@@ -169,7 +172,7 @@ function Journal({ auth }) {
   }, [records]);
 
   function applyNavigationState(navigationState) {
-    const nextView = ['home', 'calendar', 'category', 'settings', 'tutor', 'japanese-tutor'].includes(navigationState?.view)
+    const nextView = ['home', 'calendar', 'category', 'settings', 'tft', 'tutor', 'japanese-tutor'].includes(navigationState?.view)
       ? navigationState.view
       : 'home';
     const nextLayer = navigationState?.layer || '';
@@ -524,6 +527,7 @@ function Journal({ auth }) {
       {view === 'calendar' && (
         <Suspense fallback={<main className="screen" role="status">캘린더 불러오는 중…</main>}>
           <CalendarScreen
+            tftDays={tft.days} onOpenTft={() => navigateToView('tft')}
             calendarSync={calendarSync} onSyncSettings={() => setNavigationState({ view: 'settings', layer: 'calendar-sync' })}
             date={calendarDate} today={today} onSelect={setSelectedDate}
             records={records} events={events} settings={normalizedSettings}
@@ -593,6 +597,11 @@ function Journal({ auth }) {
         </Suspense>
       )}
 
+      {view === 'tft' && (
+        <Suspense fallback={<main className="screen" role="status">롤체 전적 불러오는 중…</main>}>
+          <TftScreen tft={tft} onBack={() => navigateBack({ view: 'home' })} />
+        </Suspense>
+      )}
       {view === 'tutor' && (
         <Suspense fallback={<main className="screen" role="status">영어 튜터 불러오는 중…</main>}>
           <EnglishTutor key={auth.userId} userId={auth.userId} onBack={() => navigateBack({ view: 'home' })} />
@@ -621,7 +630,7 @@ function Journal({ auth }) {
           onClick={event => openAdd(null, null, event.currentTarget)}>
           <Plus size={42} aria-hidden="true" />
         </button>
-        <button type="button" aria-label="전체 카테고리" className={view === 'category' ? 'is-active' : ''} aria-haspopup="dialog" aria-expanded={Boolean(categoryBrowser)} onClick={() => browseCategories('all')}><LayoutGrid size={23} aria-hidden="true" /><span>카테고리</span></button>
+        <button type="button" aria-label="전체 카테고리" className={view === 'category' || view === 'tft' ? 'is-active' : ''} aria-haspopup="dialog" aria-expanded={Boolean(categoryBrowser)} onClick={() => browseCategories('all')}><LayoutGrid size={23} aria-hidden="true" /><span>카테고리</span></button>
         <button type="button" aria-current={view === 'settings' ? 'page' : undefined} className={view === 'settings' ? 'is-active' : ''} onClick={() => navigateToView('settings')}>
           <Settings size={23} aria-hidden="true" />
           <span>설정</span>
@@ -630,7 +639,7 @@ function Journal({ auth }) {
 
       {categoryBrowser && <CategoryBrowser mode={categoryBrowser} settings={normalizedSettings} records={records} recordsReady={recordsReady}
         onClose={() => navigateBack(currentBaseNavigation())} onOpenCategory={openCategory} onManage={manageCategories}
-        onOpenTutor={() => navigateToView('tutor')} japaneseTutorUrl={MIKAN_URL} />}
+        onOpenTft={() => navigateToView('tft')} onOpenTutor={() => navigateToView('tutor')} japaneseTutorUrl={MIKAN_URL} />}
 
       {searchOpen && (
         <SearchModal

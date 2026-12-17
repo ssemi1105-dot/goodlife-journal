@@ -1,0 +1,129 @@
+.tft-screen {
+  --tft-pad: clamp(15px, 4.5vw, 22px);
+  color: #4e5968;
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.tft-screen p { margin: 0; }
+.tft-screen .sub-header > button:last-child { margin-left: auto; }
+.tft-stack { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.tft-line { display: flex; align-items: center; gap: 8px; }
+.tft-card {
+  padding: var(--tft-pad);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.tft-screen [role=status], .tft-screen [role=alert], .tft-pending {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.tft-screen [role=alert] { background: #fff0f1; color: #ad3443; }
+.tft-pending strong { color: inherit; display: block; margin-bottom: 3px; }
+.tft-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto minmax(76px, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.tft-fields label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.tft-fields span { line-height: 46px; color: var(--text-muted); font-size: 18px; font-weight: 600; }
+.tft-fields input {
+  min-width: 0;
+  padding: 9px 11px;
+  height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-pressed);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+}
+.tft-fields input:focus { border-color: var(--accent); background: var(--surface); }
+.tft-screen .tft-hint, .tft-calendar p { font-size: 13px; }
+.tft-screen .tft-hint { margin-top: -5px; }
+.tft-tag { color: var(--text-muted); font-weight: 500; }
+.tft-actions { display: flex; gap: 8px; }
+.tft-actions button, .tft-edit, .tft-calendar button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: 15px;
+  font-weight: 650;
+}
+.tft-edit { flex: none; margin: -8px 0 -8px auto; font-size: 13px; }
+.tft-actions button { flex: 1; justify-content: center; background: var(--accent-soft); border-radius: 13px; }
+.tft-actions .tft-primary { flex: 2; color: white; background: var(--accent-strong); }
+.tft-screen button:disabled { cursor: default; opacity: .55; }
+.tft-calendar { padding-top: 7px; border-top: 1px solid var(--line); }
+.tft-calendar button { width: 100%; color: var(--text); }
+.tft-calendar svg { color: var(--accent-strong); }
+.tft-calendar span {
+  margin-left: auto;
+  width: 46px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 13px;
+  background: #98a3b2;
+}
+.tft-calendar span::after {
+  display: block;
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgb(25 31 40 / 18%);
+}
+.tft-calendar [aria-checked=true] span { background: var(--accent); }
+.tft-calendar [aria-checked=true] span::after { transform: translateX(20px); }
+@media (prefers-reduced-motion: no-preference) {
+  .tft-calendar span::after, .tft-day summary svg { transition: transform .18s ease-out; }
+}
+.tft-summary .tft-line { flex-wrap: wrap; }
+.tft-summary strong { margin-left: auto; color: var(--accent-strong); }
+.tft-meter { margin: 14px 0 16px; height: 8px; border-radius: 8px; background: var(--app-bg); }
+.tft-meter span { display: block; height: 100%; border-radius: inherit; background: var(--accent-light); }
+.tft-summary dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; text-align: center; }
+.tft-summary dl div + div { border-left: 1px solid var(--line); }
+.tft-summary dt { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 13px; }
+.tft-summary dt svg { color: #ac6d00; }
+.tft-summary dd { margin: 0; font-size: 21px; font-weight: 700; color: var(--text); }
+.tft-history { margin-top: 8px; }
+.tft-history > h2, .tft-history > h2 + p { padding-inline: 4px; }
+.tft-history > h2 + p { margin-top: -8px; font-size: 13px; }
+.tft-empty { text-align: center; }
+.tft-day { padding: 0; }
+.tft-day summary { display: grid; gap: 4px; cursor: pointer; padding: var(--tft-pad); list-style: none; }
+.tft-day summary::-webkit-details-marker { display: none; }
+.tft-day summary:focus-visible { outline: 2px solid var(--accent); border-radius: inherit; }
+.tft-day summary time { font-weight: 650; font-size: 16px; color: var(--text); }
+.tft-day summary strong { flex: none; margin-left: auto; font-size: 16px; color: var(--accent-strong); }
+.tft-day summary svg { flex: none; color: var(--text-muted); }
+.tft-day[open] summary svg { transform: rotate(180deg); }
+.tft-placements { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.tft-placements span {
+  padding: 5px 9px;
+  background: var(--app-bg);
+  border-radius: 9px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.tft-placements .tft-first { background: #fff3cd; color: #925500; }
+.tft-placements .tft-top { background: var(--accent-soft); color: var(--accent-strong); }
+.tft-day ul { list-style: none; margin: 0 var(--tft-pad); padding: 0 0 6px; }
+.tft-day li { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.tft-day li strong { margin-left: auto; }
+.tft-screen footer { padding: 6px 4px; font-size: 12px; color: #596575; }
+.tft-screen footer a { color: var(--accent-strong); }

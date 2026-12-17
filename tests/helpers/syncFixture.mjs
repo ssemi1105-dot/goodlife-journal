@@ -42,6 +42,7 @@ export function setupUnlinked(...records) {
   }
   const controls = {};
   const tables = {
+    tft_calendar_days: [],
     google_calendar_connections: connections, google_calendar_targets: targets, google_calendar_links: links, records,
   };
   let clock = Date.parse('2026-12-17T10:00:00Z');
@@ -221,6 +222,6 @@ export function setupUnlinked(...records) {
     assert.ok(target, 'missing calendar for active account pair');
     return calendars.get(target.calendar_id).items;
   }
-  return { call, records, connections, targets, links, calendars, events, writes, calls, controls, connect,
+  return { call, records, tftDays: tables.tft_calendar_days, connections, targets, links, calendars, events, writes, calls, controls, connect,
     withdraw, refreshes, revocations, advance(ms) { clock += ms; } };
 }

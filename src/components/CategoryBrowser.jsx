@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { getCategoryNavigation } from '../utils/categoryNavigation';
 import CategoryIcon from './ui/CategoryIcon';
 
-export default function CategoryBrowser({ mode = 'all', settings, records, recordsReady = true, onClose, onOpenCategory, onManage, onOpenTutor, japaneseTutorUrl }) {
+export default function CategoryBrowser({ mode = 'all', settings, records, recordsReady = true, onClose, onOpenCategory, onManage, onOpenTutor, onOpenTft, japaneseTutorUrl }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -46,6 +46,7 @@ export default function CategoryBrowser({ mode = 'all', settings, records, recor
           {items.map(({ category, count, hidden }) => <button type="button" className="category-browser-card" key={category.id} data-category-id={category.id} onClick={() => onOpenCategory(category.id, null)}>
             <CategoryIcon categoryId={category.id} /><strong>{category.label}</strong><small>{recordsReady ? count + '건' : '집계 중'}{hidden ? ' · 홈 숨김' : ''}</small>
           </button>)}
+          {!frequent && onOpenTft && <button type="button" className="category-browser-card" onClick={onOpenTft}><CategoryIcon categoryId="tft" /><strong>롤체</strong><small>일별 전적</small></button>}
           {!frequent && onOpenTutor && <button type="button" className="category-browser-card" onClick={onOpenTutor}><CategoryIcon categoryId="english-tutor" /><strong>영어 튜터</strong><small>Mina</small></button>}
           {!frequent && japaneseTutorUrl && <a className="category-browser-card" href={japaneseTutorUrl} target="_blank" rel="noopener noreferrer" aria-label="일본어 튜터 · 미캉 (새 탭)" title="미캉 일본어 학습 (새 탭)"><CategoryIcon categoryId="japanese-tutor" /><strong>일본어 튜터</strong><small>미캉 · 새 탭</small></a>}
         </div>

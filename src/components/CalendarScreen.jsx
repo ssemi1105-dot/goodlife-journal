@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Image, Plus, RefreshCw, Repeat2, Trash2, UsersRound, X } from 'lucide-react';
+import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Image, Plus, RefreshCw, Repeat2, Trash2, Trophy, UsersRound, X } from 'lucide-react';
 import { buildCalendarMonth } from '../utils/calendar';
 import { isoDay, monthLength, monthlyDate, recordDateRange } from '../utils/calendarDates';
 import { isOwnedPhotoPath, useRecordPhoto } from '../hooks/useRecordPhoto';
@@ -114,7 +114,7 @@ function CalendarPhoto({ photo }) {
   </span>;
 }
 
-function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready }) {
+function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready, tftDays }) {
   const offset = weekday(isoDay(month, 1));
   const cells = Array.from({ length: monthLength(month) }, (_, i) => {
     const key = isoDay(month, i + 1);
@@ -125,10 +125,11 @@ function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready })
     const count = (plans[key]?.length || 0) + (days[key]?.reminders.length || 0);
     const label = shortDay(key) + ' ' + WEEK[(offset + i) % 7] + '요일';
     return <button type="button" key={key} data-day={key} aria-pressed={key === date} aria-current={key === today ? 'date' : undefined}
-      aria-label={ready ? label + ', 기록 ' + entries + '건, 일정 ' + count + '건' + (meeting ? ', 모임 있음' : '') + (photo ? ', 사진 있음' : '') : label}
+      aria-label={ready ? label + ', 기록 ' + entries + '건, 일정 ' + count + '건' + (meeting ? ', 모임 있음' : '') + (photo ? ', 사진 있음' : '') + (tftDays[key] ? ', 롤체 ' + tftDays[key].games + '판' : '') : label}
       onClick={() => onSelect(key)}>
       <span>{i + 1}</span>
       <span className="calendar-markers" aria-hidden="true">
+        {tftDays[key] && <Trophy className="calendar-tft" size={12} strokeWidth={2.6} />}
         {entries > 3 ? <b>{entries > 99 ? '99+' : entries}</b> : Array.from({ length: entries }, (_, n) => <i key={n} />)}
         {meeting && <UsersRound className="calendar-meeting" size={13} strokeWidth={2.6} />}
         {count > 0 && <i className="calendar-mint" />}
@@ -145,6 +146,7 @@ function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready })
     <footer>
       <span><i />생활 기록</span><span><UsersRound className="calendar-meeting" size={15} aria-hidden="true" />모임</span>
       <span><i className="calendar-mint" />일정·알림</span>
+      {Object.keys(tftDays).some(day => day.startsWith(month)) && <span><Trophy className="calendar-tft" size={14} aria-hidden="true" />롤체</span>}
     </footer>
   </section>;
 }
@@ -167,7 +169,7 @@ function SyncStrip({ sync, onSettings }) {
 }
 
 export default function CalendarScreen({ date, today, onSelect, records, events, settings, ready, calendarSync, onSyncSettings,
-  onOpen, onEdit, onDelete, onAdd, onRegister, editor, onEvent, onSaveEvent, onClose }) {
+  onOpen, onEdit, onDelete, onAdd, onRegister, editor, onEvent, onSaveEvent, onClose, tftDays = {}, onOpenTft }) {
   const month = date.slice(0, 7);
   const year = Number(month.slice(0, 4));
   const monthNo = Number(month.slice(5));
@@ -185,7 +187,8 @@ export default function CalendarScreen({ date, today, onSelect, records, events,
   const plans = useMemo(() => eventsInMonth(events, month), [events, month]);
   const { records: rows, reminders, expense, income } = days[date] || emptyDay;
   const scheduled = plans[date] || [];
-  const empty = !rows.length && !scheduled.length && !reminders.length;
+  const tftDay = tftDays[date];
+  const empty = !rows.length && !scheduled.length && !reminders.length && !tftDay;
   const [showJump, setShowJump] = useState(false);
 
   function changeMonth(value) {
@@ -214,7 +217,7 @@ export default function CalendarScreen({ date, today, onSelect, records, events,
     {showJump && <label className="calendar-jump">이동할 연월
       <input type="month" value={month} min="0001-01" max="9999-12" onChange={e => changeMonth(e.target.value)} />
     </label>}
-    <MonthGrid {...{ month, date, today, days, plans, onSelect, ready }} photos={showPhotos ? photos : null} />
+    <MonthGrid {...{ month, date, today, days, plans, onSelect, ready, tftDays }} photos={showPhotos ? photos : null} />
     <SyncStrip sync={calendarSync} onSettings={onSyncSettings} />
     <section className="calendar-agenda" aria-labelledby="calendar-day">
       <header aria-live="polite">
@@ -225,6 +228,10 @@ export default function CalendarScreen({ date, today, onSelect, records, events,
         </div>}
       </header>
       {!ready && <p className="empty-text" role="status">전체 기록과 설정을 확인하고 있어요.</p>}
+      {tftDay && <button type="button" className="calendar-event calendar-tft-day" onClick={onOpenTft}>
+        <Trophy size={18} aria-hidden="true" /><strong>롤체 {tftDay.games}판</strong>
+        <small>순방 {tftDay.top4}회 · 1위 {tftDay.wins}회</small>
+      </button>}
       {scheduled.map(row => <button type="button" className="calendar-event" key={row.id} onClick={() => onEvent(row)}>
         <Clock3 size={18} /><strong>{row.data.title}</strong><small>{eventTime(row.data)}</small>
       </button>)}

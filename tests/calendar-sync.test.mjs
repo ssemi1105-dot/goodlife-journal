@@ -13,6 +13,34 @@ const cancel = event => Object.assign(event, { status:'cancelled', etag:'"cancel
 const active = events => [...events.values()].filter(r => r.status === 'confirmed');
 const choice = ({ id }, choice) => ({ resolve:{ id, choice } });
 
+test('TFT day projections are owner-only, read-only and withdrawn independently of schedules', async () => {
+  const schedule = personal('공부');
+  const fake = { ...personal('가짜'), category_id: '__tft_day', data: { games: 9, top4: 9, wins: 9 } };
+  const { call, events, tftDays, records } = await setup(schedule, fake);
+  const day = { ...personal('비공개'), category_id: '__tft_day', occurred_on: '2026-12-31',
+    data: { games: 4, top4: 3, wins: 1, game_name: '비공개' } };
+  tftDays.push(day, { ...day, id: crypto.randomUUID(), user_id: B });
+  await call(enable);
+  const current = () => active(events()).find(event => event.summary.startsWith('롤체'));
+  assert.equal(active(events()).length, 2);
+  assert.equal(current().summary, '롤체 · 4판 · 순방 3회 · 1위 1회');
+  assert.deepEqual(current().end, { date: '2027-01-01' });
+  assert.doesNotMatch(JSON.stringify(current()), /비공개/);
+  const original = current().id;
+  day.data.games++;
+  await call();
+  assert.equal(current().id, original);
+  assert.match(current().summary, /5판/);
+  tftDays.shift();
+  await call();
+  assert.deepEqual(active(events()).map(event => event.summary), ['공부']);
+  assert.equal(records.length, 2);
+  tftDays.push(day);
+  await call();
+  assert.ok(current());
+  assert.notEqual(current().id, original);
+});
+
 test('activation requires explicit consent, uses only the JWT owner and keeps both accounts independent', async () => {
   const a = personal('출근'), b = personal('운동', B);
   const { call, calls, events, targets, writes, connections } = await setup(a,b);

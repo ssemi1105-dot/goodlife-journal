@@ -63,8 +63,18 @@ export function syncStorage(client, userId, now) {
     }).select('*')),
     forgetTarget: target => single(owned(client.from(TARGETS).delete())
       .eq('id', target.id).eq('account_hash', target.account_hash).select('user_id')),
-    records: () => allPages(() => owned(client.from('records')
-      .select('id,user_id,category_id,occurred_on,title,data,created_at,updated_at', { count: 'exact' })), 'id', userId),
+    async records() {
+      const read = table => allPages(() => owned(client.from(table)
+        .select('id,user_id,category_id,occurred_on,title,data,created_at,updated_at', { count: 'exact' })), 'id', userId);
+      const [records, days] = await Promise.all([read('records'), read('tft_calendar_days')]);
+      // Only the opt-in view can publish a daily result, never an editable record.
+      for (const [id, row] of records) if (row.category_id === '__tft_day') records.delete(id);
+      for (const [id, day] of days) {
+        if (records.has(id) || day.category_id !== '__tft_day') fail('sync_error');
+        records.set(id, day);
+      }
+      return records;
+    },
     links: targetId => allPages(() => owned(client.from(LINKS).select('*', { count: 'exact' }))
       .eq('target_id', targetId), 'record_id', userId, targetId),
     async saveLink(targetId, previous, next) {
@@ -97,8 +107,11 @@ export function syncStorage(client, userId, now) {
       if (data !== true) fail('remote_conflict');
     },
     async checkLocal(recordId, record) {
-      const current = await single(owned(client.from('records').select('id,user_id,category_id,updated_at'))
+      const read = table => single(owned(client.from(table).select('id,user_id,category_id,updated_at'))
         .eq('id', recordId), false);
+      // Recheck consent immediately before publishing or withdrawing a day.
+      const current = record?.category_id === '__tft_day' ? await read('tft_calendar_days')
+        : await read('records') || (!record ? await read('tft_calendar_days') : null);
       if (current?.updated_at !== record?.updated_at || current?.category_id !== record?.category_id) fail('remote_conflict');
     },
   };

@@ -1,4 +1,4 @@
-import { BookOpen, Languages, LayoutGrid } from 'lucide-react';
+import { BookOpen, Languages, LayoutGrid, Trophy } from 'lucide-react';
 import { getCategoryThemeStyle } from '../../data/categoryDefinitions';
 import '../category-refresh.css';
 
@@ -11,6 +11,7 @@ const ART = {
 };
 
 export default function CategoryIcon({ categoryId }) {
+  if (categoryId === 'tft') return <span className="journal-category-icon" style={{ '--category-hue': '39' }} aria-hidden="true"><Trophy size={24} strokeWidth={2} /></span>;
   const symbol = ART[categoryId];
   if (!symbol) {
     const Icon = categoryId === 'english-tutor' ? BookOpen : categoryId === 'japanese-tutor' ? Languages : LayoutGrid;
