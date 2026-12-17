@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
@@ -60,8 +61,8 @@ const modal = () => page.getByRole('dialog', { name: '2026년 10월', exact: tru
 const field = (label) => page.locator('.record-modal .field').filter({ has: page.locator('span', { hasText: label }) }).locator('input').first();
 try {
   await page.goto(server.resolvedUrls.local[0]);
-  await page.getByRole('button', { name: '전체 카테고리', exact: true }).tap();
-  await page.getByRole('dialog', { name: '전체 카테고리' }).getByRole('button', { name: /K-pass/ }).tap();
+  const categories = await openAllCategories(page);
+  await categories.getByRole('button', { name: /K-pass/ }).tap();
   await october().waitFor();
   assert.equal(await page.locator('.kpass-month-card').count(), 4);
   assert.equal(await page.locator('.category-screen .record-card').count(), 0);

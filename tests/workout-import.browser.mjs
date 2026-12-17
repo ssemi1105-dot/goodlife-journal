@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 import { activity, chartActivity, tcx } from './helpers/tcxFixture.mjs';
 
 const require = createRequire(import.meta.url);
@@ -49,8 +50,8 @@ async function closeMonth() {
 const field = label => page.locator('.record-modal .field').filter({ has: page.locator('span', { hasText: label }) }).locator('input').first();
 try {
   await page.goto(server.resolvedUrls.local[0]);
-  await page.getByRole('button', { name: '전체 카테고리', exact: true }).tap();
-  await page.getByRole('dialog', { name: '전체 카테고리' }).getByRole('button', { name: /운동기록/ }).tap();
+  const categories = await openAllCategories(page);
+  await categories.getByRole('button', { name: /운동기록/ }).tap();
   await page.getByRole('button', { name: 'TCX 가져오기' }).waitFor();
   await select(tcx(activity()));
   await page.getByText('1건 저장 완료', { exact: true }).waitFor();

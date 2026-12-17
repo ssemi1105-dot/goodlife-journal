@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
@@ -51,8 +52,8 @@ const modal = () => page.getByRole('dialog', { name: '2026년 10월', exact: tru
 const field = label => page.locator('.record-modal .field').filter({ has: page.locator('span', { hasText: label }) }).locator('input').first();
 try {
   await page.goto(server.resolvedUrls.local[0]);
-  await page.getByRole('button', { name: '전체 카테고리', exact: true }).tap();
-  await page.getByRole('dialog', { name: '전체 카테고리' }).getByRole('button', { name: /운동기록/ }).tap();
+  const categories = await openAllCategories(page);
+  await categories.getByRole('button', { name: /운동기록/ }).tap();
   await october().waitFor();
   assert.deepEqual(await page.locator('.workout-month-heading > strong').allTextContents(), ['2026년 10월', '2025년 10월', '날짜 미지정']);
   assert.deepEqual(await october().locator('.workout-month-totals strong').allTextContents(), ['8km', '1시간 30분', '300kcal']);

@@ -27,6 +27,7 @@ const photos = {
       <path d="M14 42 54 28 73 80 33 94Z"/><path d="M65 28 105 42 87 94 47 80Z"/>
     </g><path stroke="white" stroke-width="12" d="M14 40 54 26M65 26 105 40"/>`),
   'B/winter.jpg': image('<path fill="#4787c4" d="M0 0h120v90H0z"/><path fill="#fff" d="M0 90 60 8 120 90Z"/>', 180),
+  'A/january.jpg': image('<path fill="#ffe9c2" d="M0 0h120v90H0z"/><circle fill="#f27640" cx="60" cy="56" r="31"/>'),
 };
 const server = await createServer({
   envFile: false, logLevel: 'silent', server: { host: '127.0.0.1', port: 5228, strictPort: false, hmr: false },
@@ -72,6 +73,11 @@ const server = await createServer({
         seed('f', '__calendar_event', '2026-12-17', '필라테스 수업', 0,
           { endDate:'2026-12-17', startTime:'20:00', endTime:'21:00', memo:'' });
         seed('g', '__calendar_event', '2026-12-17', '다른 계정의 일정', 0, { endDate:'2026-12-17' }, 'B');
+        seed('new-year', '__calendar_event', '2026-12-31', '연말 휴가', 0, { endDate:'2027-01-03' });
+        seed('jan-buy', 'shopping', '2027-01-03', '새해 장보기', 7200,
+          { store:'새해 장보기', productItems:[{name:'과일', amount:7200}], photoPath:'A/january.jpg' });
+        seed('music', 'subscription', '2026-11-03', '음악', 8900,
+          { monthlyCost:8900, billingDay:'3', active:true, service:'음악' });
         for (const day of [1,2,3,5,7,8,9,10,11,12,14,15,16]) {
           seed('run'+day, 'workout', '2026-12-'+String(day).padStart(2,'0'), '퇴근 후 러닝', 0, {distanceKm:4});
         }
@@ -125,14 +131,43 @@ try {
   const home = page.locator('.journal-home');
   const cal = page.locator('.calendar-screen');
   const agenda = cal.locator('.calendar-agenda');
-  const day = d => cal.locator('[data-day="2026-12-' + String(d).padStart(2,'0') + '"]');
+  const grid = cal.locator('.calendar-grid');
+  const day = d => grid.locator('[data-day="' + (typeof d === 'number' ? '2026-12-' + String(d).padStart(2,'0') : d) + '"]');
+  const weeks = async first => {
+    await page.waitForFunction(first => document.querySelector('.calendar-grid [data-day]')?.dataset.day === first, first);
+    const start = Date.parse(first + 'T00:00:00Z');
+    const expected = Array.from({ length: 21 }, (_, n) => new Date(start + n * 86400000).toISOString().slice(0, 10));
+    assert.deepEqual(await grid.locator('[data-day]').evaluateAll(cells => cells.map(cell => cell.dataset.day)), expected);
+    assert.equal(await grid.locator('[data-day][aria-pressed=true]').count(), 1);
+  };
+  const swipe = async direction => {
+    await grid.scrollIntoViewIfNeeded();
+    const bounds = await grid.boundingBox();
+    const session = await context.newCDPSession(page);
+    try {
+      const point = progress => ({
+        x: bounds.x + bounds.width * (0.5 + direction * (progress - 0.5) * 0.6),
+        y: bounds.y + bounds.height * 0.55,
+      });
+      await session.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[point(0)] });
+      for (const step of [0.25, 0.5, 0.75, 1]) {
+        await session.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[point(step)] });
+      }
+      await session.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+    } finally {
+      await session.detach();
+    }
+  };
   const cover = async (d, path) => {
     const photo = day(d).locator('.calendar-photo img');
     await photo.waitFor();
     assert.equal(await photo.getAttribute('src'), photos[path], 'wrong cover for day ' + d);
     await photo.evaluate(img => img.decode());
-    const size = await photo.boundingBox();
-    assert.ok(size.width <= 34 && size.height <= 26, 'a portrait or landscape photo stays inside its day cell');
+    assert.ok(await photo.evaluate(img => {
+      const size = img.getBoundingClientRect(), cell = img.closest('[data-day]').getBoundingClientRect();
+      return size.width > 0 && size.height > 0 && size.left >= cell.left - 1 && size.right <= cell.right + 1
+        && size.top >= cell.top - 1 && size.bottom <= cell.bottom + 1;
+    }), 'a portrait or landscape photo stays inside its day cell');
   };
   const dialog = page.locator('.calendar-dialog');
   const closeDialog = () => dialog.waitFor({ state:'detached' });
@@ -156,6 +191,7 @@ try {
   assert.doesNotMatch(await upcoming.innerText(), /다른 계정/);
   await shot('upcoming');
   await upcoming.getByText('영화 결제').tap();
+  await weeks('2026-12-13');
   assert.equal(await day(21).getAttribute('aria-pressed'), 'true');
   await nav('홈');
   await button('다가오는 일정').tap();
@@ -166,16 +202,21 @@ try {
   await nav('홈');
   await button('오늘의 캘린더 열기').tap();
   await agenda.getByText('필라테스 수업').waitFor();
+  await weeks('2026-12-06');
+  assert.match(await agenda.locator('header').innerText(), /12월 17일 목요일/);
+  assert.equal(await day(17).getAttribute('aria-current'), 'date');
   assert.equal(await agenda.locator('.record-card').count(), 4);
   assert.equal(await agenda.getByText('독서회 송년회', { exact:true }).count(), 1);
   assert.match(await day(17).getAttribute('aria-label'), /기록 4건, 일정 1건.*모임.*사진/);
-  assert.equal(await day(17).locator('.calendar-markers b').innerText(), '4');
+  assert.equal(await day(17).locator('.calendar-mint').count(), 1);
+  assert.equal(await day(16).locator('.calendar-dot').count(), 1);
   await day(17).locator('.calendar-meeting').waitFor();
   await day(23).locator('.calendar-meeting').waitFor();
-  await cover(5, 'A/coast.jpg');
   await cover(6, 'A/cafe/lunch.jpg');
   await cover(7, 'A/coast.jpg');
   await cover(17, 'A/club/friends.jpg');
+  assert.equal(await day(17).locator('.calendar-markers .calendar-dot').count(), 0);
+  assert.equal(await day(6).locator('.calendar-dot').count(), 0, 'photo replaces the plain record marker');
   assert.equal(await day(9).locator('img').count(), 0, 'foreign upload is hidden');
   assert.doesNotMatch(await day(9).getAttribute('aria-label'), /사진/);
   const expectedCovers = ['A/cafe/lunch.jpg', 'A/club/friends.jpg', 'A/coast.jpg'];
@@ -194,21 +235,67 @@ try {
   assert.equal(await togglePhotos.getAttribute('aria-pressed'), 'false');
   assert.equal(await cal.locator('.calendar-grid img').count(), 0);
   assert.equal(await day(17).locator('.calendar-meeting').count(), 1);
+  assert.equal(await day(17).locator('.calendar-dot').count(), 0);
+  assert.equal(await day(6).locator('.calendar-dot').count(), 1);
   await togglePhotos.tap();
   await cover(17, 'A/club/friends.jpg');
   assert.deepEqual(await page.evaluate(() => window.signed.slice().sort()), expectedCovers);
   await page.setViewportSize({ width:320, height:700 });
+  await button('이전 주', cal).tap();
+  await weeks('2026-11-29');
+  await cover(5, 'A/coast.jpg');
+  await button('다음 주', cal).tap();
+  await weeks('2026-12-06');
   await day(6).tap();
+  await weeks('2026-12-06');
   assert.match(await agenda.innerText(), /강릉/);
   assert.doesNotMatch(await agenda.locator('header').innerText(), /312,000/);
   await day(21).tap();
+  await weeks('2026-12-06');
   assert.match(await agenda.innerText(), /13,500원 예정/);
   assert.doesNotMatch(await agenda.locator('header').innerText(), /지출/);
-  await button('다음 달').tap();
-  assert.match(await cal.locator('h1').innerText(), /2027년 1월/);
-  assert.equal(await cal.locator('.calendar-grid img').count(), 0);
-  await button('오늘').tap();
+  await button('오늘', cal).tap();
+  await swipe(-1);
+  await weeks('2026-12-13');
+  await swipe(1);
+  await weeks('2026-12-06');
+  await button('월간', cal).tap();
+  await day(31).waitFor();
+  assert.equal(await grid.locator('[data-day]').count(), 31);
+  assert.equal(await grid.locator('img').count(), 0);
+  assert.equal(await day(17).locator('.calendar-meeting').count(), 1);
+  assert.equal(await day(17).locator('.calendar-mint').count(), 1);
+  assert.deepEqual(await overflow(cal), [], 'compact month at 320px');
+  await shot('compact-320');
+  await button('다음 달', cal).tap();
+  await day('2027-01-31').waitFor();
+  assert.equal(await grid.locator('img').count(), 0);
+  assert.equal(await day('2027-01-03').locator('.calendar-mint').count(), 1);
+  await button('이전 달', cal).tap();
+  await day(31).tap();
+  await button('3주', cal).tap();
+  await weeks('2026-12-20');
+  assert.equal(await day(31).getAttribute('aria-pressed'), 'true');
+  assert.match(await agenda.innerText(), /연말 휴가/);
+  const jan3 = day('2027-01-03');
+  await cover('2027-01-03', 'A/january.jpg');
+  assert.equal(await jan3.locator('.calendar-mint').count(), 1);
+  assert.match(await jan3.getAttribute('aria-label'), /기록 1건, 일정 2건.*사진/);
+  await jan3.tap();
+  await weeks('2026-12-20');
+  await button('2027년 1월', cal).waitFor();
+  assert.match(await agenda.locator('header').innerText(), /1월 3일 일요일/);
+  assert.match(await agenda.locator('header').innerText(), /7,200원/);
+  assert.match(await agenda.innerText(), /연말 휴가/);
+  assert.match(await agenda.innerText(), /음악 결제/);
+  assert.match(await agenda.innerText(), /8,900원 예정/);
+  assert.deepEqual(await overflow(cal), [], 'three weeks spanning New Year at 320px');
+  await shot('new-year-320');
+  await button('오늘', cal).tap();
+  await weeks('2026-12-06');
+  assert.equal(await day(17).getAttribute('aria-pressed'), 'true');
   await day(18).tap();
+  assert.match(await agenda.locator('header').innerText(), /12월 18일 금요일/);
   await button('일정 추가').tap();
   await dialog.getByLabel('일정 제목').fill('친구와 저녁');
   await dialog.getByLabel('종료일').fill('2026-12-19');
@@ -259,6 +346,7 @@ try {
   await agenda.getByText('달력에서 메모').tap();
   await page.goBack();
   await agenda.getByText('달력에서 메모').waitFor();
+  await button('오늘', cal).tap();
   await day(20).tap();
   await button('기록 추가', agenda).tap();
   await page.locator('.quick-add-sheet [data-category-id="meeting"]').tap();
@@ -306,7 +394,7 @@ try {
   await day(18).tap();
   await agenda.getByText('식사 약속').waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS: private calendars, meeting dates and reminders, account-scoped photos, events, recovery, finance and mobile layouts.');
+  console.log('PASS: three-week and month navigation, swipes, New Year reminders, private photos, events, recovery, finance and mobile layouts.');
 } catch (err) {
   await page?.screenshot({ path:'test-results/calendar-failure.png' });
   throw err;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
@@ -102,8 +103,8 @@ try {
   const button = (name, root = page) => root.getByRole('button', { name, exact: true });
   const nav = name => button(name, page.locator('.bottom-nav')).tap();
   const openTft = async () => {
-    await nav('전체 카테고리');
-    await page.getByRole('dialog').getByRole('button', { name: /롤체/ }).tap();
+    const categories = await openAllCategories(page);
+    await categories.getByRole('button', { name: /롤체/ }).tap();
     await page.getByRole('heading', { name: '롤체 전적', exact: true }).waitFor();
   };
   const switchAccount = async id => {

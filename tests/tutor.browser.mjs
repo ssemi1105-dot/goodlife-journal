@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 import { createTutorDatabase, USER_A, USER_B, chatReplyFor, feedbackFor } from './helpers/tutorDatabase.mjs';
 import { createTutorHandler } from '../supabase/functions/english-tutor/handler.mjs';
 import { APP_VERSION } from '../src/lib/appVersion.js';
@@ -141,12 +142,7 @@ const assertMicControl = async () => {
   await page.evaluate(() => { window.__holdSpeech = false; });
 };
 const homeTutor = (target = page) => target.getByRole('button', { name: '영어 튜터', exact: true });
-const openCategories = async () => {
-  await page.getByRole('button', { name: '전체 카테고리', exact: true }).click();
-  const categories = page.getByRole('dialog', { name: '전체 카테고리' });
-  await categories.waitFor();
-  return categories;
-};
+const openCategories = () => openAllCategories(page);
 const openTutor = async (entry = 'header') => {
   if (entry === 'category') await (await openCategories()).getByRole('button', { name: /영어 튜터/ }).click();
   else await homeTutor().click();
@@ -192,6 +188,9 @@ try {
     }
     await page.screenshot({ path: `test-results/tutor-category-${width}.png` });
     await categories.getByRole('button', { name: '닫기' }).click();
+    await categories.waitFor({ state: 'detached' });
+    await page.locator('.bottom-nav').getByRole('button', { name: '홈', exact: true }).tap();
+    await homeTutor().waitFor();
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await openTutor('category');

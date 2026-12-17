@@ -39,6 +39,7 @@ function ScreenUnavailable() {
 }
 
 const CategoryView = lazyScreen(() => import('./components/CategoryView'));
+const RecordTimeline = lazyScreen(() => import('./components/RecordTimeline'));
 const CalendarScreen = lazyScreen(() => import('./components/CalendarScreen'));
 const TftScreen = lazyScreen(() => import('./components/TftScreen'));
 const UpcomingEvents = lazyScreen(() => import('./components/UpcomingEvents'));
@@ -141,13 +142,16 @@ function Journal({ auth }) {
   const [viewingWorkoutMonth, setViewingWorkoutMonth] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
   const [categoryBrowser, setCategoryBrowser] = useState(null);
+  const [timelineFilter, setTimelineFilter] = useState('');
+  const browsingHistory = ['timeline', 'category', 'tft'].includes(view);
   const [searchOpen, setSearchOpen] = useState(false);
   // Keep personal search terms out of URLs and history entries, including on account changes.
   const searchFilters = useRef(new Map());
-  const scope = view === 'category' ? activeCategory : 'home';
+  const searchCategory = view === 'timeline' ? timelineFilter : activeCategory;
+  const scope = searchCategory || (view === 'timeline' ? 'timeline' : 'home');
   const filters = searchFilters.current.get(scope) || EMPTY_FILTERS;
-  const searchRecords = useMemo(() => searchOpen && activeCategory
-    ? records.filter(row => row.category_id === activeCategory) : records, [searchOpen, activeCategory, records]);
+  const searchRecords = useMemo(() => searchOpen && searchCategory
+    ? records.filter(row => row.category_id === searchCategory) : records, [searchOpen, searchCategory, records]);
   const recordsRef = useRef(records);
 
   useEffect(() => {
@@ -172,7 +176,7 @@ function Journal({ auth }) {
   }, [records]);
 
   function applyNavigationState(navigationState) {
-    const nextView = ['home', 'calendar', 'category', 'settings', 'tft', 'tutor', 'japanese-tutor'].includes(navigationState?.view)
+    const nextView = ['home', 'calendar', 'timeline', 'category', 'settings', 'tft', 'tutor', 'japanese-tutor'].includes(navigationState?.view)
       ? navigationState.view
       : 'home';
     const nextLayer = navigationState?.layer || '';
@@ -546,6 +550,15 @@ function Journal({ auth }) {
         </Suspense>
       )}
 
+      {view === 'timeline' && (
+        <Suspense fallback={<main className="screen" role="status">기록 불러오는 중…</main>}>
+          <RecordTimeline records={records} ready={summaryReady} settings={normalizedSettings}
+            filter={timelineFilter} onFilter={setTimelineFilter} onBrowse={() => browseCategories('all')}
+            onSearch={openSearch} onOpenCategory={openCategory} onBack={() => navigateBack()}
+            onOpen={openRecord} onEdit={openEdit} onDelete={confirmDelete} />
+        </Suspense>
+      )}
+
       {view === 'category' && activeCategory && (
         <Suspense fallback={<div className="sync-indicator" role="status">화면 준비 중…</div>}>
           <CategoryView
@@ -630,7 +643,14 @@ function Journal({ auth }) {
           onClick={event => openAdd(null, null, event.currentTarget)}>
           <Plus size={42} aria-hidden="true" />
         </button>
-        <button type="button" aria-label="전체 카테고리" className={view === 'category' || view === 'tft' ? 'is-active' : ''} aria-haspopup="dialog" aria-expanded={Boolean(categoryBrowser)} onClick={() => browseCategories('all')}><LayoutGrid size={23} aria-hidden="true" /><span>카테고리</span></button>
+        <button type="button" aria-current={browsingHistory ? 'page' : undefined} className={browsingHistory ? 'is-active' : ''}
+          onClick={() => {
+            setTimelineFilter('');
+            if (view === 'timeline') document.querySelector('.record-timeline')?.scrollTo({ top: 0 });
+            navigateToView('timeline');
+          }}>
+          <LayoutGrid size={23} aria-hidden="true" /><span>카테고리</span>
+        </button>
         <button type="button" aria-current={view === 'settings' ? 'page' : undefined} className={view === 'settings' ? 'is-active' : ''} onClick={() => navigateToView('settings')}>
           <Settings size={23} aria-hidden="true" />
           <span>설정</span>
@@ -644,7 +664,7 @@ function Journal({ auth }) {
       {searchOpen && (
         <SearchModal
           key={scope}
-          title={activeCategory ? CATEGORY_MAP[activeCategory].label + ' 검색' : '전체 기록 검색'}
+          title={searchCategory ? CATEGORY_MAP[searchCategory].label + ' 검색' : '전체 기록 검색'}
           records={searchRecords}
           recordsReady={recordsReady}
           initialFilters={filters}

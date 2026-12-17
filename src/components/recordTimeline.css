@@ -1,0 +1,95 @@
+.record-timeline {
+  --timeline-pad: clamp(12px, 4.2vw, 20px);
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  scroll-padding-block: 112px calc(84px + env(safe-area-inset-bottom));
+}
+.journal-ui .record-timeline .sub-header { margin-bottom: 6px; }
+.record-timeline .sub-header button:last-child { margin-left: auto; }
+.timeline-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 5px 0 6px;
+  background: var(--app-bg);
+}
+.timeline-filters {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 5px 18px 5px 6px;
+  margin: 0 -5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to right, transparent, black 6px, black calc(100% - 18px), transparent);
+}
+.timeline-filters button, .timeline-context button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 15px;
+  background: var(--surface);
+  color: #4e5968;
+  border: 0;
+  border-radius: 21px;
+  font-size: 14px;
+  font-weight: 620;
+}
+.timeline-filters button[aria-pressed=true] { background: var(--accent-strong); color: white; }
+.timeline-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px 0 0 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 580;
+}
+.timeline-context .timeline-detail { padding: 0; gap: 1px; background: none; color: var(--accent-strong); }
+.timeline-context .timeline-browse { padding: 0 12px; margin-left: auto; border-radius: 13px; color: var(--accent-strong); }
+.journal-ui .record-timeline .timeline-date {
+  margin: 17px 4px 8px;
+  font-size: 15px;
+  font-weight: 670;
+  color: #4e5968;
+}
+.journal-ui .record-timeline .timeline-date:first-of-type { margin-top: 7px; }
+.timeline-row { padding: 0 var(--timeline-pad); background: var(--surface); }
+.timeline-row.is-first { border-radius: 20px 20px 0 0; padding-top: 4px; }
+.timeline-row.is-last, .timeline-row:has(+ .records-more) {
+  border-bottom-left-radius: 20px;
+  border-bottom-right-radius: 20px;
+  padding-bottom: 4px;
+}
+.timeline-row + .timeline-row .journal-recent-row { border-top: 1px solid var(--line); }
+.record-timeline .journal-recent-row { min-height: 71px; }
+.record-timeline .journal-recent-end { min-width: 0; }
+.record-timeline .journal-recent-end > strong { max-width: 100%; }
+.record-timeline .record-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.record-timeline .records-more { margin-top: 10px; }
+.timeline-empty, .timeline-loading {
+  margin: 10px 0;
+  text-align: center;
+  border-radius: 20px;
+  padding: 32px 10px;
+  color: #4e5968;
+  background: var(--surface);
+  font-size: 15px;
+  font-weight: 600;
+}
+.timeline-empty span, .timeline-loading { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+.timeline-empty span { display: block; margin-top: 6px; }
+.timeline-loading { padding: 12px; }
+@media (pointer: coarse) {
+  .timeline-filters { scrollbar-width: none; }
+}
+@media (max-width: 360px) {
+  .timeline-context button { font-size: 13px; }
+  .timeline-context .timeline-browse { padding: 0 8px; }
+  .timeline-filters button { padding-inline: 13px; }
+}

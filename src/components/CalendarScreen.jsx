@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Clock3, Image, Plus, RefreshCw, Repeat2, Trash2, Trophy, UsersRound, X } from 'lucide-react';
 import { buildCalendarMonth } from '../utils/calendar';
-import { isoDay, monthLength, monthlyDate, recordDateRange } from '../utils/calendarDates';
+import { monthlyDate, recordDateRange } from '../utils/calendarDates';
+import { calendarDates, shiftDay, swipeStep, weekday } from '../utils/calendarWindow';
 import { isOwnedPhotoPath, useRecordPhoto } from '../hooks/useRecordPhoto';
 import { photoPaths } from '../services/recordStorage';
 import { cleanEvent, eventsInMonth } from '../utils/personalEvents';
@@ -13,7 +14,6 @@ import './calendar.css';
 const WEEK = Array.from('일월화수목금토');
 const emptyDay = { records: [], reminders: [], expense: 0, income: 0 };
 const shortDay = date => Number(date.slice(5, 7)) + '월 ' + Number(date.slice(8)) + '일';
-const weekday = date => new Date(date + 'T12:00:00').getDay();
 
 function eventTime({ date, endDate, startTime, endTime }) {
   const time = startTime ? startTime + ' ~ ' + endTime : '하루 종일';
@@ -109,44 +109,92 @@ function CalendarPhoto({ photo }) {
   const { ref, url } = useRecordPhoto(photo.path, photo.revision);
   const [failed, setFailed] = useState(null);
   return <span ref={ref} className="calendar-photo" aria-hidden="true">
-    {url && failed !== url && <img src={url} alt="" loading="lazy" decoding="async" fetchPriority="low"
-      onError={() => setFailed(url)} />}
+    {url && failed !== url ? <img src={url} alt="" loading="lazy" decoding="async" fetchPriority="low"
+      onError={() => setFailed(url)} /> : <i className="calendar-dot" />}
   </span>;
 }
 
-function MonthGrid({ month, date, today, days, plans, photos, onSelect, ready, tftDays }) {
-  const offset = weekday(isoDay(month, 1));
-  const cells = Array.from({ length: monthLength(month) }, (_, i) => {
-    const key = isoDay(month, i + 1);
-    const records = days[key]?.records || [];
-    const entries = records.length;
-    const meeting = records.some(record => record.category_id === 'meeting');
-    const photo = photos?.[key];
-    const count = (plans[key]?.length || 0) + (days[key]?.reminders.length || 0);
-    const label = shortDay(key) + ' ' + WEEK[(offset + i) % 7] + '요일';
-    return <button type="button" key={key} data-day={key} aria-pressed={key === date} aria-current={key === today ? 'date' : undefined}
-      aria-label={ready ? label + ', 기록 ' + entries + '건, 일정 ' + count + '건' + (meeting ? ', 모임 있음' : '') + (photo ? ', 사진 있음' : '') + (tftDays[key] ? ', 롤체 ' + tftDays[key].games + '판' : '') : label}
-      onClick={() => onSelect(key)}>
-      <span>{i + 1}</span>
-      <span className="calendar-markers" aria-hidden="true">
-        {tftDays[key] && <Trophy className="calendar-tft" size={12} strokeWidth={2.6} />}
-        {entries > 3 ? <b>{entries > 99 ? '99+' : entries}</b> : Array.from({ length: entries }, (_, n) => <i key={n} />)}
-        {meeting && <UsersRound className="calendar-meeting" size={13} strokeWidth={2.6} />}
-        {count > 0 && <i className="calendar-mint" />}
-      </span>
-      {photo && <CalendarPhoto key={photo.path} photo={photo} />}
-    </button>;
-  });
-  return <section className="calendar-month" aria-label="월간 달력" aria-busy={!ready}>
-    <div className="calendar-grid">
+function CalendarGrid({ dates, monthly, date, today, days, plans, photos, showPhotos, onTogglePhotos,
+  onSelect, onMove, onToday, ready, tftDays }) {
+  const grid = useRef(null);
+  const touch = useRef(null);
+  useLayoutEffect(() => {
+    const element = grid.current;
+    function start(event) {
+      const point = event.touches[0];
+      touch.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null;
+    }
+    function cancel() { touch.current = null; }
+    function handle(event) {
+      if (!touch.current || event.touches.length > 1) return;
+      const point = event.changedTouches[0];
+      const delta = swipeStep(point.clientX - touch.current.x, point.clientY - touch.current.y);
+      if (delta && event.cancelable) event.preventDefault();
+      if (event.type === 'touchend') {
+        cancel();
+        if (delta) onMove(delta);
+      }
+    }
+    // Cancel only a horizontal swipe. A passive React touch listener cannot
+    // suppress a synthetic tap or the browser's subsequent fling.
+    element.addEventListener('touchstart', start, { passive: true });
+    element.addEventListener('touchmove', handle, { passive: false });
+    element.addEventListener('touchend', handle, { passive: false });
+    element.addEventListener('touchcancel', cancel);
+    return () => {
+      element.removeEventListener('touchstart', start);
+      element.removeEventListener('touchmove', handle);
+      element.removeEventListener('touchend', handle);
+      element.removeEventListener('touchcancel', cancel);
+    };
+  }, [onMove]);
+  const hasPhotos = !monthly && Object.keys(photos).length > 0;
+  const withPhotos = showPhotos && hasPhotos;
+  const thisWeek = !monthly ? Math.floor(dates.indexOf(today) / 7) : -1;
+  return <section className="calendar-month" data-photos={withPhotos} data-mode={monthly ? 'month' : 'weeks'}
+    aria-label={monthly ? '월간 달력' : '3주 달력'} aria-busy={!ready}>
+    <div className="calendar-grid" ref={grid}>
       {WEEK.map(day => <span key={day}>{day}</span>)}
-      {Array.from({ length: offset }, (_, i) => <span key={i} aria-hidden="true" />)}
-      {cells}
+      {dates.map((key, index) => {
+        if (!key) return <span key={index} aria-hidden="true" />;
+        const rows = days[key]?.records || [];
+        const meeting = rows.some(row => row.category_id === 'meeting');
+        const photo = withPhotos && photos[key];
+        const count = (plans[key]?.length || 0) + (days[key]?.reminders.length || 0);
+        const label = shortDay(key) + ' ' + WEEK[weekday(key)] + '요일';
+        const first = !monthly && key.endsWith('-01');
+        const tft = tftDays[key];
+        const badges = meeting || count > 0 || tft;
+        return <button type="button" key={key} data-day={key} aria-pressed={key === date}
+          className={Math.floor(index / 7) === thisWeek ? 'is-current-week' : undefined}
+          aria-current={key === today ? 'date' : undefined}
+          aria-label={ready ? label + ', 기록 ' + rows.length + '건, 일정 ' + count + '건'
+            + (meeting ? ', 모임 있음' : '') + (photo ? ', 사진 있음' : '') + (tft ? ', 롤체 ' + tft.games + '판' : '') : label}
+          onClick={() => onSelect(key)}>
+          <span className={first ? 'calendar-first-day' : undefined}>{first ? Number(key.slice(5, 7)) + '/1' : Number(key.slice(-2))}</span>
+          <span className="calendar-markers" aria-hidden="true">
+            {photo ? <CalendarPhoto key={photo.path} photo={photo} />
+              : rows.length > 0 && !meeting && <i className="calendar-dot" />}
+            {badges && <span className="calendar-badges">
+              {tft && <Trophy className="calendar-tft" size={12} strokeWidth={2.6} />}
+              {meeting && <UsersRound className="calendar-meeting" size={photo ? 12 : 15} strokeWidth={2.4} />}
+              {count > 0 && <i className="calendar-mint" />}
+            </span>}
+          </span>
+        </button>;
+      })}
     </div>
     <footer>
-      <span><i />생활 기록</span><span><UsersRound className="calendar-meeting" size={15} aria-hidden="true" />모임</span>
-      <span><i className="calendar-mint" />일정·알림</span>
-      {Object.keys(tftDays).some(day => day.startsWith(month)) && <span><Trophy className="calendar-tft" size={14} aria-hidden="true" />롤체</span>}
+      <div className="calendar-legend">
+        <span><i />기록</span><span><UsersRound className="calendar-meeting" size={14} aria-hidden="true" />모임</span>
+        <span><i className="calendar-mint" />일정·알림</span>
+        {dates.some(day => tftDays[day]) && <span><Trophy className="calendar-tft" size={14} aria-hidden="true" />롤체</span>}
+      </div>
+      {hasPhotos && <button type="button" className="calendar-photo-toggle"
+        aria-label="달력에 사진 표시" aria-pressed={showPhotos} onClick={onTogglePhotos}>
+        <Image size={18} aria-hidden="true" />
+      </button>}
+      <button type="button" onClick={onToday}>오늘</button>
     </footer>
   </section>;
 }
@@ -156,72 +204,121 @@ function SyncStrip({ sync, onSettings }) {
   const { syncing, conflicts, error, lastSyncedAt } = sync;
   const text = syncing ? '동기화 중…' : conflicts.length ? '변경 확인 ' + conflicts.length + '건'
     : error ? '동기화 확인 필요' : lastSyncedAt
-      ? new Date(lastSyncedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      ? new Date(lastSyncedAt).toLocaleString('ko-KR', { hour: '2-digit', minute: '2-digit',
+        ...(new Date(lastSyncedAt).toDateString() !== new Date().toDateString() && { month: 'numeric', day: 'numeric' }) })
       : '동기화 대기 중';
   return <div className="calendar-sync-strip" data-warning={Boolean(error || conflicts.length)}>
     <button type="button" onClick={onSettings} aria-label={'Google 동기화 설정 열기 · ' + text}>
-      <span>Google</span><span>{text}</span><ChevronRight size={14} aria-hidden="true" />
+      <span>Google</span><span>{text}</span>
     </button>
     <button type="button" disabled={syncing} onClick={sync.syncNow} aria-label="Google 캘린더 지금 동기화">
-      <RefreshCw size={14} aria-hidden="true" />동기화
+      <RefreshCw size={16} aria-hidden="true" />
     </button>
   </div>;
 }
 
 export default function CalendarScreen({ date, today, onSelect, records, events, settings, ready, calendarSync, onSyncSettings,
   onOpen, onEdit, onDelete, onAdd, onRegister, editor, onEvent, onSaveEvent, onClose, tftDays = {}, onOpenTft }) {
-  const month = date.slice(0, 7);
-  const year = Number(month.slice(0, 4));
-  const monthNo = Number(month.slice(5));
-  const dayNo = Number(date.slice(-2));
-  const { days, undated } = useMemo(() => buildCalendarMonth(records, settings, month, today), [records, settings, month, today]);
+  // The selected day and the center of the three-week window are independent.
+  // Selecting an outer week must not move the cell under the user's finger.
+  const [monthly, setMonthly] = useState(false);
+  const [page, setPage] = useState(null);
   const [showPhotos, setShowPhotos] = useState(true);
+  const [showJump, setShowJump] = useState(false);
+  const center = !monthly && page?.selected === date ? page.center : date;
+  const month = date.slice(0, 7);
+  const dates = useMemo(() => calendarDates(center, monthly), [center, monthly]);
+  const months = useMemo(() => [...new Set(dates.filter(Boolean).map(key => key.slice(0, 7)))], [dates]);
+  const { days, undatedByMonth } = useMemo(() => {
+    const days = {}, undatedByMonth = {};
+    for (const key of months) {
+      const result = buildCalendarMonth(records, settings, key, today);
+      Object.assign(days, result.days);
+      undatedByMonth[key] = result.undated;
+    }
+    return { days, undatedByMonth };
+  }, [records, settings, months, today]);
+  const undated = undatedByMonth[month] || [];
   const photos = useMemo(() => {
     const result = {};
-    for (const [key, day] of Object.entries(days)) {
-      const photo = dayPhoto(day.records, key);
+    if (monthly) return result;
+    for (const key of dates) {
+      if (!days[key]) continue;
+      const photo = dayPhoto(days[key].records, key);
       if (photo) result[key] = photo;
     }
     return result;
-  }, [days]);
-  const plans = useMemo(() => eventsInMonth(events, month), [events, month]);
+  }, [days, dates, monthly]);
+  const plans = useMemo(() => Object.assign({}, ...months.map(key => eventsInMonth(events, key))), [events, months]);
   const { records: rows, reminders, expense, income } = days[date] || emptyDay;
   const scheduled = plans[date] || [];
   const tftDay = tftDays[date];
   const empty = !rows.length && !scheduled.length && !reminders.length && !tftDay;
-  const [showJump, setShowJump] = useState(false);
 
+  function select(next, anchor = next) {
+    setPage(next ? { center: anchor, selected: next } : null);
+    setShowJump(false);
+    onSelect(next);
+  }
   function changeMonth(value) {
-    const next = monthlyDate(value, dayNo);
-    if (next) { onSelect(next); setShowJump(false); }
+    const next = monthlyDate(value, Number(date.slice(-2)));
+    if (next) select(next);
+  }
+  function canMove(delta) {
+    return monthly ? month !== (delta < 0 ? '0001-01' : '9999-12')
+      : Boolean(shiftDay(date, delta * 7) && shiftDay(center, delta * 7));
   }
   function move(delta) {
+    if (!canMove(delta)) return;
+    if (!monthly) {
+      select(shiftDay(date, delta * 7), shiftDay(center, delta * 7));
+      return;
+    }
     const first = new Date(month + '-01T00:00:00Z');
     first.setUTCMonth(first.getUTCMonth() + delta);
     changeMonth(first.toISOString().slice(0, 7));
+  }
+  function viewButton(next, label) {
+    function activate() {
+      if (monthly === next) return;
+      setMonthly(next);
+      setShowJump(false);
+      setPage(null);
+    }
+    // A fast swipe can suppress Chrome's next synthetic click. The mode
+    // change is idempotent, so also honor a touch released inside the button.
+    function release(event) {
+      if (event.pointerType !== 'touch' || !event.isPrimary) return;
+      const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+      if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) activate();
+    }
+    return <button type="button" aria-pressed={monthly === next} onPointerUp={release} onClick={activate}>{label}</button>;
   }
   function card(record) {
     return <RecordCard key={record.id} record={record} homePreview day={date} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />;
   }
   return <main className="screen calendar-screen">
     <header className="calendar-header">
-      <button type="button" aria-label="이전 달" disabled={month === '0001-01'} onClick={() => move(-1)}><ChevronLeft size={22} /></button>
-      <h1><button type="button" aria-expanded={showJump} onClick={() => setShowJump(!showJump)}>{year}년 {monthNo}월</button></h1>
-      <button type="button" aria-label="다음 달" disabled={month === '9999-12'} onClick={() => move(1)}><ChevronRight size={22} /></button>
-      {Object.keys(photos).length > 0 && <button type="button" className="calendar-photo-toggle"
-        aria-label="달력에 사진 표시" aria-pressed={showPhotos} onClick={() => setShowPhotos(value => !value)}>
-        <Image size={20} aria-hidden="true" />
-      </button>}
-      <button type="button" onClick={() => { onSelect(null); setShowJump(false); }}>오늘</button>
+      <button type="button" aria-label={monthly ? '이전 달' : '이전 주'} disabled={!canMove(-1)} onClick={() => move(-1)}><ChevronLeft size={22} /></button>
+      <h1><button type="button" aria-expanded={showJump} onClick={() => setShowJump(!showJump)}>
+        {Number(month.slice(0, 4))}년 {Number(month.slice(5))}월
+      </button></h1>
+      <button type="button" aria-label={monthly ? '다음 달' : '다음 주'} disabled={!canMove(1)} onClick={() => move(1)}><ChevronRight size={22} /></button>
+      <div className="calendar-modes" role="group" aria-label="달력 보기">
+        {viewButton(false, '3주')}
+        {viewButton(true, '월간')}
+      </div>
     </header>
     {showJump && <label className="calendar-jump">이동할 연월
       <input type="month" value={month} min="0001-01" max="9999-12" onChange={e => changeMonth(e.target.value)} />
     </label>}
-    <MonthGrid {...{ month, date, today, days, plans, onSelect, ready, tftDays }} photos={showPhotos ? photos : null} />
-    <SyncStrip sync={calendarSync} onSettings={onSyncSettings} />
+    <CalendarGrid {...{ dates, monthly, date, today, days, plans, photos, showPhotos, ready, tftDays }}
+      onSelect={next => select(next, center)} onMove={move} onToday={() => select(null)}
+      onTogglePhotos={() => setShowPhotos(value => !value)} />
     <section className="calendar-agenda" aria-labelledby="calendar-day">
       <header aria-live="polite">
-        <h2 id="calendar-day">{dayNo}일 {WEEK[weekday(date)]}요일{ready && rows.length > 0 && <small>기록 {rows.length}건</small>}</h2>
+        <h2 id="calendar-day">{shortDay(date)} {WEEK[weekday(date)]}요일{ready && rows.length > 0 && <small>기록 {rows.length}건</small>}</h2>
+        <SyncStrip sync={calendarSync} onSettings={onSyncSettings} />
         {ready && (expense !== 0 || income !== 0) && <div>
           {expense !== 0 && <span>지출 <strong>{formatMoney(expense)}</strong></span>}
           {income !== 0 && <span>수입 <strong className="income-text">{formatMoney(income)}</strong></span>}

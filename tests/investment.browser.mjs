@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
@@ -94,7 +95,7 @@ async function checkInvestment(browser, width, mode = '') {
   }
   try {
     await page.goto(base + mode);
-    await page.getByRole('button', { name: '전체 카테고리', exact: true }).tap();
+    await openAllCategories(page);
     await page.locator('.category-browser [data-category-id="investment"]').tap();
     await position.waitFor();
     assert.match(await position.innerText(), /가상주식/);

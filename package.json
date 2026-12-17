@@ -1,13 +1,13 @@
 {
   "name": "goodlife-journal",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/tftRiot.test.mjs tests/tft-handler.test.mjs tests/tft-days.test.mjs tests/muse-api.test.mjs tests/muse-fields.test.mjs tests/muse-tokens.test.mjs tests/google-protocol.test.mjs tests/google-calendar-handler.test.mjs tests/calendar-api.test.mjs tests/calendar-projection.test.mjs tests/calendar-sync.test.mjs tests/calendar-lifecycle.test.mjs tests/calendar.test.mjs tests/calendar-events.test.mjs tests/regressions.test.mjs tests/receipt.test.mjs tests/travel.test.mjs tests/drafts.test.mjs tests/backup-restore.test.mjs tests/workout-import.test.mjs tests/tutor.test.mjs tests/tutor-ui.test.mjs tests/japanese-tutor.test.mjs tests/japanese-speech.test.mjs tests/tutor-conversation.test.mjs tests/tutor-free-chat.test.mjs tests/auth-session.test.mjs tests/auth-diagnostics.test.mjs",
+    "test": "node --test tests/calendar-window.test.mjs tests/record-timeline.test.mjs tests/tftRiot.test.mjs tests/tft-handler.test.mjs tests/tft-days.test.mjs tests/muse-api.test.mjs tests/muse-fields.test.mjs tests/muse-tokens.test.mjs tests/google-protocol.test.mjs tests/google-calendar-handler.test.mjs tests/calendar-api.test.mjs tests/calendar-projection.test.mjs tests/calendar-sync.test.mjs tests/calendar-lifecycle.test.mjs tests/calendar.test.mjs tests/calendar-events.test.mjs tests/regressions.test.mjs tests/receipt.test.mjs tests/travel.test.mjs tests/drafts.test.mjs tests/backup-restore.test.mjs tests/workout-import.test.mjs tests/tutor.test.mjs tests/tutor-ui.test.mjs tests/japanese-tutor.test.mjs tests/japanese-speech.test.mjs tests/tutor-conversation.test.mjs tests/tutor-free-chat.test.mjs tests/auth-session.test.mjs tests/auth-diagnostics.test.mjs",
     "test:security": "node --test tests/tft-db.test.mjs tests/muse-tokens-db.test.mjs tests/profile-security.test.mjs tests/google-calendar-db.test.mjs tests/calendar-sync-db.test.mjs"
   },
   "dependencies": {

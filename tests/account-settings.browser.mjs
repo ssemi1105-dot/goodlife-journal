@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { openAllCategories } from './helpers/openAllCategories.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
@@ -112,7 +113,7 @@ try {
   await page.getByRole('button', { name: '검색', exact: true }).tap();
   await page.getByPlaceholder('검색어').fill('A의 검색');
   await page.getByRole('button', { name: '닫기' }).tap();
-  await nav('전체 카테고리');
+  await openAllCategories(page);
   await page.locator('.category-browser [data-category-id="kpass"]').tap();
   await page.getByRole('button', { name: '추가', exact: true }).tap();
   await page.locator('.record-modal .field').filter({ hasText: '충전비용' }).locator('input').fill('77777');
