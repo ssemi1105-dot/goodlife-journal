@@ -23,6 +23,7 @@ Muse가 로그인한 사용자의 허락을 받아 본인 생활 기록에 접�
 | --- | --- | --- | --- |
 | `GET /api/v1/me` | 유효한 토큰 | 200 | 연결 확인 |
 | `GET /api/v1/categories` | read | 200 | 26개 입력 양식 |
+| `GET /api/v1/tmdb/search` | read | 200 | 영화·TV 작품 후보 검색 |
 | `GET /api/v1/entries` | read | 200 | 검색과 페이지 조회 |
 | `GET /api/v1/entries/:id` | read | 200 | 메뉴 등 하위 항목 포함 |
 | `POST /api/v1/entries` | write | 201 | 한 건 작성 |
@@ -54,7 +55,85 @@ Authorization: Bearer <토큰>
 ```
 
 - `required`와 `requiredWhen`을 확인한다. `readOnly`는 입력할 수 없다. `options`가 객체 배열이면 `value`를 사용한다. 숫자는 `min`, `max`, `step`을 따르고 평점은 0~5 범위에서 0.5 단위다.
-- `lineItems`에서는 금액을 직접 쓰거나 단가와 수량을 지정한다. 같은 항목에 `amount`와 `unitPrice`를 함께 입력하지 않는다. `dateRange`는 `{"start":"2026-12-17","end":"2026-12-18"}`처럼 보낸다. 사진·파일, TMDB 객체와 운동 원본 데이터는 입력할 수 없다. 영상 작품명은 문자열로 보낸다.
+- `lineItems`에서는 금액을 직접 쓰거나 단가와 수량을 지정한다. 같은 항목에 `amount`와 `unitPrice`를 함께 입력하지 않는다. `dateRange`는 `{"start":"2026-12-17","end":"2026-12-18"}`처럼 보낸다. 사진·파일과 운동 원본 데이터는 입력할 수 없다.
+- 영상시청은 제목만 쓰거나 아래 방법으로 TMDB 작품을 연결한다. `fields`의 `inputOnly: true`는 요청 전용 선택 필드다. `requires`에 적힌 필드는 함께 보낸다. `title.optionalWith`에 해당하는 두 값을 모두 보내면 제목을 생략할 수 있다.
+
+## 영상시청과 TMDB
+
+### 작품 ID를 아는 경우
+
+`POST /api/v1/entries`
+
+```json
+{
+  "category_id": "video",
+  "data": {
+    "date": "2026-12-19",
+    "title": "듄 파트1",
+    "tmdbId": 438631,
+    "tmdbMediaType": "movie",
+    "rating": 3.5,
+    "memo": "설명없이 이걸 어떻게 이해하냐"
+  }
+}
+```
+
+- `tmdbId`는 1~2147483647 사이 정수, `tmdbMediaType`은 `movie` 또는 `tv`다. 두 값은 한 쌍이다. 직접 지정한 작품이 자동 검색보다 우선한다. `type: tmdb` 필드가 있는 분류(현재 `video`)에서만 이 두 값과 `tmdbAutoSearch`를 받는다. 다른 분류는 400으로 거절한다.
+- 위 ID는 2021년 영화 Dune(한국어 제목 ‘듄’)이다. `title`을 문자열로 보내면 표시 제목은 ‘듄 파트1’이 된다. ID 연결 시 제목을 생략하거나 비워 두면 PATCH에서도 TMDB 제목 ‘듄’을 쓴다. 제목만 보내면 기존처럼 문자열로 저장한다. 이미 연결한 작품의 제목을 문자열만으로 교체하면 기존 포스터 연결도 해제된다. 메모만 수정하면 연결은 유지된다.
+- 서버가 앱과 같은 `ko-KR` 설정으로 [영화](https://developer.themoviedb.org/reference/movie-details) 또는 [TV 상세](https://developer.themoviedb.org/reference/tv-series-details)를 가져온다. 포스터, 개봉·방영 연도, 원본 장르, 줄거리 등은 앱의 선택 형식으로 저장한다. 대분류 `mediaType`과 `detailGenres`가 비어 있을 때만 채운다. 요청에 적은 유효한 분류와 기존에 입력한 분류를 우선한다. 세부 장르에는 양식의 선택지만 사용한다.
+- 조회 권한이 있으면 작성·수정 응답 및 `GET /api/v1/entries/:id`에서 `data.title`은 문자열이며, 연결된 항목에는 `data.tmdb`가 추가된다. 아래는 응답의 일부다. 포스터가 없으면 `posterUrl`은 `null`이고, 연도를 모르면 `year`는 빈 문자열이다. 원본 입력 세 필드는 그대로 반환하지 않는다. 작품 객체나 포스터 URL을 직접 쓰는 요청은 거절한다.
+
+```json
+{"data":{"title":"듄 파트1","data":{"title":"듄 파트1","mediaType":"영화","detailGenres":["SF"],"tmdb":{"id":438631,"mediaType":"movie","title":"듄 파트1","year":"2021","posterUrl":"https://image.tmdb.org/t/p/w342/example.jpg","genres":["SF","모험"],"overview":"사막 행성 이야기"}}}}
+```
+
+### 기존 기록에 포스터 붙이기
+
+1. `GET /api/v1/entries?category_id=video&from=2026-12-19&to=2026-12-19&q=듄`으로 본인 기록을 찾는다. 여러 건이면 제목·날짜·메모를 대조해 대상을 확인한다. 목록에서 찾은 `id`로 `GET /api/v1/entries/:id`를 호출한다.
+2. `PATCH /api/v1/entries/:id`에 최신 `updated_at`과 아래 데이터를 보낸다. ‘듄 파트1’ 표기를 유지하려면 `title`도 포함한다. 기존 평점·메모·시청일은 다시 보낼 필요가 없다.
+
+```json
+{"updated_at":"2026-12-19T01:30:00Z","data":{"title":"듄 파트1","tmdbId":438631,"tmdbMediaType":"movie"}}
+```
+
+3. 같은 ID를 다시 조회해 `data.tmdb.id`, `data.tmdb.posterUrl`과 평점·메모·시청일을 확인한다. `409 conflict`라면 최신 내용을 다시 확인한다. 새 기록을 만들지 않는다.
+
+### ID를 모르는 경우
+
+`GET /api/v1/tmdb/search?q=듄%20파트1&media_type=movie`
+
+`q`는 글자나 숫자가 포함된 1~120자 검색어다. `media_type`은 `movie`, `tv`, `all` 중 하나이며 기본값은 `all`이다. 중복 파라미터와 정의되지 않은 파라미터는 거절한다. 결과는 최대 10개다. 후보가 없으면 `{"data":[]}`를 반환한다. 아래 예시의 포스터 경로와 인기도는 설명용이다.
+
+```json
+{"data":[{"tmdbId":438631,"tmdbMediaType":"movie","title":"듄","originalTitle":"Dune","releaseYear":2021,"posterUrl":"https://image.tmdb.org/t/p/w342/example.jpg","popularity":15.2,"matchScore":100}]}
+```
+
+서버는 원문·공백과 구두점을 제거한 표기·기본 제목·회차·알려진 영문 표기 등 최대 6개 검색어를 [TMDB 검색](https://developer.themoviedb.org/reference/search-multi)에 사용한다. 영화·TV의 같은 숫자 ID는 다른 작품일 수 있어 유형과 ID가 모두 같은 후보만 합친다. 제목과 원제, 회차, 연도를 비교해 0~100점으로 정렬하고 동점일 때만 인기도를 쓴다. `releaseYear`와 `posterUrl`은 값이 없으면 `null`이다. 후보를 확인하면 원하는 유형과 ID를 위 요청에 넣는다.
+
+자동 연결은 POST 또는 PATCH의 `data`에 `"tmdbAutoSearch":true`와 `title`을 함께 보낼 때만 시도한다. 검색에 필요한 제목만 외부에 보내며, 기존 메모와 평점은 전송하지 않는다.
+
+```json
+{"category_id":"video","data":{"date":"2026-12-19","title":"듄파트원","tmdbAutoSearch":true}}
+```
+
+1위가 90점 이상이고 2위가 있으면 12점 이상 앞서야 한다. ‘듄 파트1’, ‘듄파트원’, ‘듄1’, ‘듄 1편’, ‘Dune Part One’은 검색 결과에 일치하는 영화 438631이 있어야 연결된다. ‘듄 파트2’는 693134다. ‘듄’ 단독은 항상 확인이 필요하다. TV 시즌 번호만으로도 자동 확정하지 않는다.
+
+자동 선택이 불확실하면 **저장하지 않고** `409 tmdb_ambiguous`와 `error.candidates`를 반환한다. 후보 형식은 검색 결과와 같고 결과가 없으면 빈 배열이다. 아래 예시는 두 후보만 발췌했다.
+
+```json
+{
+  "error": {
+    "code": "tmdb_ambiguous",
+    "message": "작품을 확정할 수 없어요. 후보를 확인한 뒤 tmdbId와 tmdbMediaType을 보내주세요.",
+    "candidates": [
+      {"tmdbId":438631,"tmdbMediaType":"movie","title":"듄","originalTitle":"Dune","releaseYear":2021,"posterUrl":"https://image.tmdb.org/t/p/w342/example.jpg","popularity":15.2,"matchScore":96},
+      {"tmdbId":841,"tmdbMediaType":"movie","title":"사구","originalTitle":"Dune","releaseYear":1984,"posterUrl":null,"popularity":8.1,"matchScore":96}
+    ]
+  }
+}
+```
+
+Muse는 연도와 유형을 확인한 뒤 원래 요청에 ID와 유형을 추가해 다시 보낸다. 판단하기 어려우면 사용자에게 확인한다. 검색이나 상세 조회가 실패해도 기록은 작성·수정되지 않는다.
 
 ## 조회와 검색
 
@@ -123,18 +202,23 @@ Authorization: Bearer <토큰>
 | HTTP | 코드 | 처리 |
 | --- | --- | --- |
 | 400 | `invalid_input`, `ledger_error` | 키, 날짜, 범위, 허용값 또는 매도 전 보유량 확인 |
+| 400 | `tmdb_id_required`, `tmdb_media_type_required` | 메시지에 나온 누락 필드를 추가 |
+| 400 | `tmdb_invalid_id`, `tmdb_invalid_media_type`, `tmdb_not_found` | ID의 범위, 유형과 작품 존재 여부 확인 |
 | 401 | `unauthorized` | 토큰 누락, 형식 오류, 만료 또는 폐기 여부 확인 |
 | 403 | `forbidden` | 유효한 토큰이 요청 권한을 갖고 있는지 확인 |
 | 404 | `not_found` | 없는 항목, 타인 기록 및 제외된 기록을 동일하게 처리 |
 | 405 | `method_not_allowed` | 허용된 방식만 사용 |
 | 409 | `conflict` | 최신 기록을 확인한 후 다시 시도 |
+| 409 | `tmdb_ambiguous` | `error.candidates`에서 작품을 확인하고 ID와 유형을 지정 |
 | 413, 415 | `too_large`, `unsupported_type` | 본문 크기와 JSON 형식 확인 |
+| 502 | `tmdb_unavailable` | TMDB 통신 실패, 시간 초과, 잘못된 응답. 잠시 후 재시도 |
+| 503 | `tmdb_not_configured` | Supabase의 TMDB 키 등록 여부 확인 |
 | 503 | `not_configured`, `database_error`, `unavailable` | 서버 설정과 연결 상태 확인. 쓰기 요청은 반영 여부부터 확인 |
 
 ## 배포와 복구
 
 1. [SQL](../supabase/migrations/202612170003_api_tokens.sql)로 `api_tokens`를 추가한다. 로그인과 기존 기록 테이블의 정책은 유지한다. 토큰 테이블에는 RLS를 적용하며 익명·로그인 클라이언트의 직접 접근을 차단한다. 인증용 원문은 32바이트 난수로 생성하며 SHA-256 해시와 식별용 접두어를 보관한다.
-2. 프로젝트 루트에서 `supabase functions deploy muse-api --project-ref YOUR_PROJECT_REF --use-api --no-verify-jwt`로 이 함수만 배포한다. 개인 토큰은 불투명한 난수이므로 게이트웨이의 JWT 검증 대상에서 제외한다. 이 함수 내부에서 모든 요청을 검사한다. `/api/tokens` 관리 경로는 Supabase Auth의 `getUser`로 로그인 세션을 검증하고 `/api/v1/*`는 해시, 만료, 폐기 및 권한을 확인한다. 다른 함수의 인증 설정은 그대로 둔다. [Supabase 인증 헤더 안내](https://supabase.com/docs/guides/functions/auth-headers)
+2. TMDB 확장에는 추가 SQL이 없다. 기존 Supabase 서버 시크릿 `TMDB_API_KEY`를 사용한다. 공유 모듈 `supabase/functions/_shared/tmdb.mjs`를 포함해 앱 검색은 `supabase functions deploy tmdb-search --project-ref YOUR_PROJECT_REF --use-api`로 JWT 검증을 유지한다. 개인 API는 `supabase functions deploy muse-api --project-ref YOUR_PROJECT_REF --use-api --no-verify-jwt`로 배포한다. 이 함수만 불투명한 개인 토큰을 직접 검사한다. `/api/tokens` 관리 경로는 Supabase Auth의 `getUser`로 로그인 세션을 검증하고 `/api/v1/*`는 해시, 만료, 폐기 및 권한을 확인한다. [Supabase 인증 헤더 안내](https://supabase.com/docs/guides/functions/auth-headers)
 3. 서버용 키는 Supabase 함수 환경에서만 읽는다. Vercel에는 기존 공개 `VITE_SUPABASE_URL`과 `VITE_SUPABASE_ANON_KEY`만 필요하다. `vercel.json`과 `api/muse.js`가 API 요청을 전용 함수로 전달한다. [Vercel Node 함수 안내](https://vercel.com/docs/functions/runtimes/node-js)
-4. `npm test`, `npm run test:security`, `npm run build`와 `node tests/muse-tokens.browser.mjs`로 모의 계정과 격리 DB에서 확인한다. 별도 설치 시 `PGLITE_PACKAGE`와 `PLAYWRIGHT_PACKAGE`로 경로를 지정한다. Vite 단독 개발 서버는 Vercel API를 제공하지 않는다. 배포 후 인증 없는 두 API 경로의 JSON 401과 설정 화면의 버전을 확인한다.
+4. `npm test`, `npm run test:security`, `npm run build`와 `node tests/muse-tokens.browser.mjs`로 모의 계정과 격리 DB에서 확인한다. TMDB만 검증할 때는 `node --test tests/muse-tmdb-api.test.mjs tests/muse-tmdb-search.test.mjs tests/muse-tmdb-mapping.test.mjs`를 사용한다. 별도 설치 시 `PGLITE_PACKAGE`와 `PLAYWRIGHT_PACKAGE`로 경로를 지정한다. Vite 단독 개발 서버는 Vercel API를 제공하지 않는다. 배포 후 인증 없는 `/api/tokens`, `/api/v1/me`, `/api/v1/tmdb/search?q=듄`의 JSON 401과 설정 화면 버전을 확인한다.
 5. 개별 토큰 유출 시 해당 사용자 설정에서 폐기한다. 긴급 중단이 필요하면 서버의 `muse-api` 함수 접근부터 차단한다. Vercel만 되돌리면 직접 함수 주소가 남을 수 있다. 기존 기록과 토큰 폐기 이력은 보존한다.

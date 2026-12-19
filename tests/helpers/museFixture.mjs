@@ -16,7 +16,7 @@ export function makeRow(owner, category = 'meeting', changes = {}) {
   };
 }
 
-export function fixture() {
+export function fixture({ tmdbFetch, tmdbKey } = {}) {
   const tables = { records: [], app_settings: [], api_tokens: [] };
   const trace = [];
   const options = {};
@@ -63,7 +63,8 @@ export function fixture() {
     return Response.json(page, { headers: { 'Content-Range': start + '-' + (start + page.length - 1) + '/' + matches.length } });
   };
   const edge = createMuseHandler({
-    env: k => ({ SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: key })[k],
+    tmdbFetch,
+    env: k => ({ SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: key, TMDB_API_KEY: tmdbKey })[k],
     createClient: (url, secret, config) => createClient(url, secret, { ...config, global: { fetch: fakeHttp } }),
   });
   const base = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
@@ -81,10 +82,14 @@ export function fixture() {
     assert.equal(response.status, status, method + ' ' + path + ' ' + (value.error?.code || 'ok'));
     assert.match(response.headers.get('cache-control'), /no-store/);
     assert.ok(!JSON.stringify(value).includes(key));
+    if (tmdbKey) assert.ok(!JSON.stringify(value).includes(tmdbKey));
     assert.ok(!JSON.stringify(value).includes('token_hash'));
     if (status >= 400) {
       assert.deepEqual(Object.keys(value), ['error']);
-      assert.deepEqual(Object.keys(value.error).sort(), ['code','message']);
+      if (value.error.code === 'tmdb_ambiguous') {
+        assert.equal(status, 409);
+        assert.deepEqual(Object.keys(value.error).sort(), ['candidates','code','message']);
+      } else assert.deepEqual(Object.keys(value.error).sort(), ['code','message']);
     }
     return value;
   }

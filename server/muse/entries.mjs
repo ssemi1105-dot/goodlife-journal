@@ -5,7 +5,7 @@ import {
   filterRecords, flattenSearchText, getRecordFinanceValue, newestRecordsFirst, planInvestmentChange,
   recordAmount, recordDate,
 } from '../../src/utils/recordUtils.js';
-import { prepareEntry, publicData } from './fields.mjs';
+import { prepareApiEntry, publicData } from './fields.mjs';
 import { fail, requireKeys } from './http.mjs';
 
 const columns = 'id,user_id,category_id,title,occurred_on,amount,income_amount,rating,data,created_at,updated_at';
@@ -92,9 +92,12 @@ export async function getEntries(client, owner, filters) {
   // Indexed dates and totals on older movies, meetings and shared bills may
   // differ from the values shown in the journal. Filter before pagination.
   for await (const batch of batches(client, owner, filters.categoryId)) {
-    const text = filters.query && new Map(batch.map(row => [
-      row, flattenSearchText({ ...row, data: publicData(row.category_id, row.data || {}) }),
-    ]));
+    const text = filters.query && new Map(batch.map(row => {
+      const data = publicData(row.category_id, row.data || {});
+      // Don't turn a journal title query into a search through movie synopses.
+      delete data.tmdb;
+      return [row, flattenSearchText({ ...row, data })];
+    }));
     for (const row of filterRecords(batch, filters, text)) rows.push(compact(row));
   }
   rows.sort(newestRecordsFirst);
@@ -140,7 +143,7 @@ export async function getEntry(client, owner, id) {
   return detail(await loadEntry(client, owner, id));
 }
 
-export async function saveEntry(client, identity, body, id) {
+export async function saveEntry(client, identity, body, id, tmdb) {
   requireKeys(body, id ? ['data', 'updated_at'] : ['data', 'category_id']);
   const owner = identity.user_id;
   const existing = id ? await loadEntry(client, owner, id) : null;
@@ -150,7 +153,7 @@ export async function saveEntry(client, identity, body, id) {
   if (existing && (!existing.updated_at || (body.updated_at !== undefined && body.updated_at !== existing.updated_at))) fail('conflict');
 
   const key = existing?.id || randomUUID();
-  const prepared = prepareEntry(category, body.data, existing);
+  const prepared = await prepareApiEntry(category, body.data, existing, tmdb);
   if (category === 'investment') {
     const trades = [];
     for await (const batch of batches(client, owner, 'investment')) trades.push(...batch);

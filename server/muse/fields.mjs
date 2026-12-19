@@ -6,6 +6,7 @@ import {
   getInvestmentRecordType, isMovieRecord, toNumber,
 } from '../../src/utils/recordUtils.js';
 import { travelCosts } from '../../src/utils/travelCosts.js';
+import { tmdbPosterUrl, tmdbVideoDefaults } from '../../supabase/functions/_shared/tmdb.mjs';
 
 const fail = message => { throw Object.assign(new Error(message), { code: 'invalid_input' }); };
 const object = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
@@ -82,8 +83,23 @@ const templates = new Map(CATEGORIES.map(({ id, label, titleField, amountField, 
   return [id, { id, label, titleField, amountField, incomeField, fields: definitions, template: { category_id: id, data } }];
 }));
 
+const tmdbInputs = [
+  { id: 'tmdbId', label: 'TMDB 작품 ID', type: 'number', min: 1, max: 2147483647, step: 1, requires: ['tmdbMediaType'] },
+  { id: 'tmdbMediaType', label: 'TMDB 작품 유형', type: 'choice', options: ['movie', 'tv'], requires: ['tmdbId'] },
+  { id: 'tmdbAutoSearch', label: '작품명으로 자동 검색', type: 'boolean', default: false },
+];
+
 export function categoryTemplates() {
-  return structuredClone([...templates.values()]);
+  const result = structuredClone([...templates.values()]);
+  for (const { fields } of result) {
+    const title = fields.find(field => field.type === 'tmdb');
+    if (!title) continue;
+    title.optionalWith = ['tmdbId', 'tmdbMediaType'];
+    fields.push(...structuredClone(tmdbInputs).map(field => ({
+      ...field, inputOnly: true, required: false, readOnly: false,
+    })));
+  }
+  return result;
 }
 
 // Use the same allowlist in both directions. In particular, never return complete
@@ -100,7 +116,21 @@ function project(fields, data) {
       value = { start: data.startDate, end: data.endDate };
     }
     if (value === undefined) continue;
-    if (type === 'tmdb' && object(value)) value = value.title ?? value.tmdbTitle;
+    if (type === 'tmdb' && object(value)) {
+      // Preserve the v1 string title. Only project known public TMDB fields
+      // and reconstruct the image URL rather than trusting a stored URL.
+      const { id, mediaType, year, genres, posterPath, overview } = value;
+      const title = value.title ?? value.tmdbTitle;
+      if (Number.isSafeInteger(id) && id > 0 && ['movie', 'tv'].includes(mediaType) && typeof title === 'string') {
+        output.tmdb = {
+          id, mediaType, title, year: typeof year === 'string' && /^\d{4}$/.test(year) ? year : '',
+          posterUrl: tmdbPosterUrl(posterPath),
+          genres: Array.isArray(genres) ? genres.filter(g => typeof g === 'string') : [],
+          overview: typeof overview === 'string' ? overview : '',
+        };
+      }
+      value = title;
+    }
     if (type === 'lineItems' && Array.isArray(value)) {
       output[id] = value.map(item => {
         if (typeof item === 'string') return { name: item };
@@ -300,8 +330,34 @@ function prepareTotals(categoryId, form, patch, existing, touch) {
 export function prepareEntry(categoryId, dataPatch, existing = null) {
   const category = templates.get(categoryId);
   if (!category || (existing && existing.category_id !== categoryId)) fail('카테고리를 확인해 주세요.');
-  const { fields } = category;
-  const patch = parseFields(fields, dataPatch);
+  return prepareParsed(category, parseFields(category.fields, dataPatch), existing);
+}
+
+// Keep transport-only controls outside the writable field list. Only a
+// successfully resolved server result can become an object-valued title.
+export async function prepareApiEntry(categoryId, dataPatch, existing, tmdb) {
+  if (!tmdbInputs.some(({ id }) => has(dataPatch, id))) return prepareEntry(categoryId, dataPatch, existing);
+  const category = templates.get(categoryId);
+  const field = category?.fields.find(f => f.type === 'tmdb');
+  if (!field || (existing && existing.category_id !== categoryId)) fail('이 분류는 TMDB 연결을 지원하지 않습니다.');
+  const { tmdbId, tmdbMediaType, tmdbAutoSearch, ...input } = dataPatch;
+  // A client may start with the template's null title placeholder.
+  if ((tmdbId !== undefined || tmdbMediaType !== undefined) &&
+      (input[field.id] == null || (typeof input[field.id] === 'string' && !input[field.id].trim()))) {
+    delete input[field.id];
+  }
+  if (categoryId === 'video' && (tmdbId !== undefined || tmdbAutoSearch === true) && input.mediaType === '') {
+    input.mediaType = null;
+  }
+  const patch = Object.keys(input).length ? parseFields(category.fields, input) : {};
+  const selected = await tmdb.resolve({ tmdbId, tmdbMediaType, tmdbAutoSearch }, patch[field.id]);
+  if (selected) patch[field.id] = selected;
+  if (!Object.keys(patch).length) fail('기록에 입력할 항목이 필요합니다.');
+  return prepareParsed(category, patch, existing);
+}
+
+function prepareParsed(category, patch, existing) {
+  const { id: categoryId, fields } = category;
   const old = existing?.data || {};
   const form = { ...old, ...patch };
   const changed = (...keys) => !existing || keys.some(key => has(patch, key));
@@ -324,6 +380,17 @@ export function prepareEntry(categoryId, dataPatch, existing = null) {
     }
   }
   if (categoryId === 'video') {
+    // Inferring a type during enrichment must not count as the user changing
+    // the viewing period, status or episodes on an existing entry.
+    if (object(patch.title)) {
+      const defaults = tmdbVideoDefaults(patch.title);
+      for (const key of ['mediaType', 'detailGenres']) {
+        if (!form[key]?.length) {
+          form[key] = defaults[key];
+          touch(key);
+        }
+      }
+    }
     if (patch.title && patch.title !== old.title) {
       for (const key of ['tmdbId', 'tmdbTitle', 'tmdbMediaType', 'tmdbPosterPath', 'tmdbPosterUrl']) {
         delete form[key];
@@ -332,7 +399,9 @@ export function prepareEntry(categoryId, dataPatch, existing = null) {
     }
     if (isMovieRecord(form)) {
       if (patch.watchPeriod || patch.episodeStart || patch.episodeEnd) fail('영화는 시청일만 입력해 주세요.');
-      if (changed('mediaType', 'date')) touch('startDate', 'endDate', 'watchPeriod', 'episodeStart', 'episodeEnd', 'watchStatus');
+      if (changed('date') || (changed('mediaType') && (!object(patch.title) || patch.mediaType))) {
+        touch('startDate', 'endDate', 'watchPeriod', 'episodeStart', 'episodeEnd', 'watchStatus');
+      }
     } else if (form.episodeStart && form.episodeEnd && toNumber(form.episodeEnd) < toNumber(form.episodeStart)) {
       fail('시청 회차를 확인해 주세요.');
     }

@@ -9,6 +9,14 @@ const errors = {
   too_large: [413, '요청 본문은 64KiB 이하여야 해요.'],
   unsupported_type: [415, 'JSON 본문으로 요청해주세요.'],
   conflict: [409, '다른 곳에서 기록이 변경됐어요. 최신 내용을 확인해주세요.'],
+  tmdb_id_required: [400, 'tmdbMediaType과 함께 tmdbId를 보내주세요.'],
+  tmdb_media_type_required: [400, 'tmdbId와 함께 tmdbMediaType을 보내주세요.'],
+  tmdb_invalid_id: [400, 'tmdbId는 양의 정수여야 해요.'],
+  tmdb_invalid_media_type: [400, 'tmdbMediaType은 movie 또는 tv로 지정해주세요.'],
+  tmdb_not_found: [400, '해당 TMDB 작품을 찾지 못했어요. ID와 유형을 확인해주세요.'],
+  tmdb_ambiguous: [409, '작품을 확정할 수 없어요. 후보를 확인한 뒤 tmdbId와 tmdbMediaType을 보내주세요.'],
+  tmdb_unavailable: [502, 'TMDB에서 작품 정보를 가져오지 못했어요. 잠시 후 다시 시도해주세요.'],
+  tmdb_not_configured: [503, '서버의 TMDB 연결 설정을 확인해주세요.'],
   ledger_error: [400, '투자 거래의 종목과 거래 날짜, 보유 수량을 확인해주세요.'],
   not_configured: [503, '개인 API 서버 설정을 확인해주세요.'],
   database_error: [503, '데이터를 처리할 수 없어요. 잠시 후 다시 시도해주세요.'],
@@ -24,10 +32,23 @@ export function json(body, status = 200, headers = {}) {
   } });
 }
 
-export function errorResponse(code, headers) {
+export function errorResponse(code, headers, candidates) {
   if (typeof code !== 'string' || !Object.hasOwn(errors, code)) code = 'unavailable';
   const [status, message] = errors[code];
-  return json({ error: { code, message } }, status, {
+  const error = { code, message };
+  // The proxy never forwards upstream messages, request URLs or arbitrary metadata.
+  if (code === 'tmdb_ambiguous') {
+    error.candidates = Array.isArray(candidates) ? candidates.slice(0, 10)
+      .filter(c => c && Number.isSafeInteger(c.tmdbId) && ['movie', 'tv'].includes(c.tmdbMediaType)
+        && typeof c.title === 'string' && typeof c.originalTitle === 'string'
+        && (c.releaseYear === null || Number.isInteger(c.releaseYear))
+        && (c.posterUrl === null || (typeof c.posterUrl === 'string'
+          && /^https:\/\/image\.tmdb\.org\/t\/p\/w342\/[\w-]{1,180}\.(?:jpe?g|png|webp|avif)$/i.test(c.posterUrl)))
+        && Number.isFinite(c.popularity) && Number.isFinite(c.matchScore))
+      .map(({ tmdbId, tmdbMediaType, title, originalTitle, releaseYear, posterUrl, popularity, matchScore }) =>
+        ({ tmdbId, tmdbMediaType, title, originalTitle, releaseYear, posterUrl, popularity, matchScore })) : [];
+  }
+  return json({ error }, status, {
     ...(status === 401 && { 'WWW-Authenticate': 'Bearer' }), ...headers,
   });
 }
@@ -36,6 +57,7 @@ export function routeFor(path) {
   if (path === '/api/tokens') return { name: 'tokens', methods: ['GET', 'POST', 'PATCH'] };
   if (path === '/api/v1/me') return { name: 'me', methods: ['GET'] };
   if (path === '/api/v1/categories') return { name: 'categories', methods: ['GET'] };
+  if (path === '/api/v1/tmdb/search') return { name: 'tmdbSearch', methods: ['GET'] };
   if (path === '/api/v1/stats/summary') return { name: 'summary', methods: ['GET'] };
   if (path === '/api/v1/entries') return { name: 'entries', methods: ['GET', 'POST'] };
   const match = /^\/api\/v1\/entries\/([^/]+)$/.exec(path);

@@ -21,7 +21,7 @@ export function gateway(env, send = fetch) {
         credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(25000),
       });
       const result = await response.json();
-      if (!response.ok) return errorResponse(result?.error?.code);
+      if (!response.ok) return errorResponse(result?.error?.code, undefined, result?.error?.candidates);
       if (![200, 201].includes(response.status) || !result || !Object.hasOwn(result, 'data')) fail('unavailable');
       return json(result, response.status);
     } catch (error) { return errorResponse(error?.code); }
